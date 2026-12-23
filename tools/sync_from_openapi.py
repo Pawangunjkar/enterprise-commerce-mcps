@@ -1,4 +1,9 @@
-"""Compare MCP tool definitions in tools/generate_mcps.py against Suite OpenAPI specs."""
+"""Compare MCP tool definitions in tools/generate_mcps.py against Suite OpenAPI specs.
+
+Checked for every tool: the route exists; required parameters and body fields are there and required; every argument
+exists in the suite, travels in the right place (path, query or body) and has a compatible type. Also reported: suite
+routes that no tool covers.
+"""
 
 from __future__ import annotations
 
@@ -27,6 +32,48 @@ IGNORED_OPENAPI_ROUTES: set[tuple[str, str]] = {
     ("POST", "/api/v1/catalog/imports"),
     ("POST", "/api/v1/pincodes/import"),
 }
+
+
+# Handlers that read a free-form JSON tree, so OpenAPI cannot describe their body. Kept by hand, with the handler named.
+FREE_FORM_BODIES: dict[tuple[str, str], dict[str, str]] = {
+    # WmsController.createWave
+    ("POST", "/api/v1/wms/waves"): {
+        "orderId": "string", "warehouse": "string", "originPincode": "string", "destinationPincode": "string",
+        "lines": "array",
+    },
+    # LedgerController.post
+    ("POST", "/api/v1/ledger/journals"): {
+        "refType": "string", "refId": "string", "narration": "string", "journalDate": "string", "entries": "array",
+    },
+    # Api.create (support-ticket-service), Api.consent (dpdp-compliance-service), section194OAlias
+    ("POST", "/api/v1/tickets"): {
+        "subject": "string", "description": "string", "orderId": "string", "customerId": "string", "priority": "string",
+    },
+    ("POST", "/api/v1/dpdp/consent"): {
+        "purpose": "string", "principalId": "string", "noticeVersion": "string", "channel": "string",
+    },
+    ("POST", "/api/v1/tcs/194o"): {"gmv": "number"},
+    ("POST", "/api/v1/orders/{}/cancel"): {"reason": "string"},
+}
+
+# MCP parameter type -> JSON types the suite accepts for it. Money travels as a string; Jackson reads it as BigDecimal.
+COMPATIBLE_TYPES = {
+    "str": {"string"},
+    "int": {"integer", "number"},
+    "bool": {"boolean"},
+    "money": {"number", "string"},
+    "dict": {"object"},
+    "list_str": {"array"},
+    "list_dict": {"array"},
+}
+
+
+def _json_type(spec: dict[str, Any], schema: dict[str, Any] | None) -> str | None:
+    resolved = _resolve_schema(spec, schema)
+    kind = resolved.get("type")
+    if isinstance(kind, list):
+        kind = next((k for k in kind if k != "null"), None)
+    return kind or ("object" if resolved.get("properties") else None)
 
 
 def _norm_path(path: str) -> str:
@@ -77,7 +124,11 @@ def _load_openapi_operations(openapi_dir: Path) -> dict[tuple[str, str], dict[st
                     rb_props = rb_schema.get("properties", {}) or {}
                     rb_required = set(rb_schema.get("required", []) or [])
                     rb_additional = bool(rb_schema.get("additionalProperties"))
+                free_form = FREE_FORM_BODIES.get(key)
+                if free_form:
+                    rb_props = {name: {"type": kind} for name, kind in free_form.items()}
                 entry = {
+                    "spec": spec,
                     "service": file.stem,
                     "method": upper_m,
                     "raw_path": raw_path,
@@ -105,7 +156,7 @@ def check_sync(openapi_dir: Path) -> list[str]:
 
     for app in generate_mcps.APPS:
         for tool in app.tools:
-            if tool.path.startswith("/actuator/"):
+            if tool.path == "/healthz":
                 continue
             key = (tool.method.upper(), _norm_path(tool.path))
             covered_keys.add(key)
@@ -119,7 +170,7 @@ def check_sync(openapi_dir: Path) -> list[str]:
             aliases = dict(tool.openapi_param_aliases)
             tool_params_by_openapi: dict[str, generate_mcps.ParamSpec] = {}
             for p in tool.params:
-                if p.location in {"raw_body", "header"}:
+                if p.location in {"raw_body", "local"}:
                     continue
                 api_name = aliases.get(p.name, p.name)
                 tool_params_by_openapi[api_name] = p
@@ -162,14 +213,27 @@ def check_sync(openapi_dir: Path) -> list[str]:
                         )
 
             for api_name, tp in tool_params_by_openapi.items():
+                where = f"[{app.title}:{tool.name}] param '{tp.name}'"
+                in_path = "{" + tp.name + "}" in tool.path or tp.name in aliases
+                sent_in = "path" if in_path else "query" if tp.location == "query" else "body"
+                if api_name in oa_params:
+                    declared_in, schema = oa_params[api_name]["in"], oa_params[api_name].get("schema")
+                elif api_name in op["rb_props"]:
+                    declared_in, schema = "body", op["rb_props"][api_name]
+                else:
+                    declared_in, schema = None, None
+                if declared_in and declared_in != sent_in:
+                    errors.append(f"{where} is sent in the {sent_in} but the suite reads it from the {declared_in}")
+                json_type = _json_type(op["spec"], schema)
+                if json_type and json_type not in COMPATIBLE_TYPES[tp.type]:
+                    errors.append(f"{where} has type {tp.type} but the suite expects {json_type}")
+
+            for api_name, tp in tool_params_by_openapi.items():
                 if api_name not in oa_params and api_name not in op["rb_props"]:
-                    if tp.location != "query" and op["rb_additional"] and not op["rb_props"]:
-                        continue
-                    # Allow GET tools or raw JSON passthrough only when OpenAPI declares matching params/schema
-                    if op["params"] or op["rb_props"]:
-                        errors.append(
-                            f"[{app.title}:{tool.name}] param '{tp.name}' (-> '{api_name}') not declared in OpenAPI for {tool.method} {tool.path}"
-                        )
+                    errors.append(
+                        f"[{app.title}:{tool.name}] param '{tp.name}' (-> '{api_name}') "
+                        f"does not exist in {tool.method} {tool.path}"
+                    )
 
     # Verify every non-ignored OpenAPI endpoint has at least one MCP tool
     for key, op in sorted(ops.items()):

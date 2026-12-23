@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('temporal-activation-service', client)
+mcp = create_mcp_server('temporal-activation-service', client, 'Time-travel catalog and offer preview')
 
 
 @mcp.tool(name='time_travel', description='Preview active products, offers, and Solr filter state at a target timestamp.', annotations=tool_annotations('read', True))

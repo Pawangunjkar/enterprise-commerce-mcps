@@ -9,14 +9,14 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('mca-audit-trail-service', client)
+mcp = create_mcp_server('mca-audit-trail-service', client, 'MCA tamper-evident hash-chained audit trail')
 
 
 @mcp.tool(name='append_audit', description='Append an immutable hash-chained record to the MCA audit log.', annotations=tool_annotations('write', False))
-async def append_audit(action: Annotated[str, Field(description='Audit action verb (e.g. UPDATE_PRICE, REPLAY).', examples=['UPDATE_PRICE'])], resourceType: Annotated[str, Field(description='Resource category name.', examples=['PRODUCT'])], resourceId: Annotated[str, Field(description='Identifier of the audited resource.', examples=['SKU-1001'])], actor: Annotated[str | None, Field(description='Optional actor hint (overridden by verified JWT outside lab).', examples=['admin-1'])] = None, payload: Annotated[dict[str, Any] | None, Field(description='Optional JSON metadata payload for the audit entry.', examples=[{'field': 'listPriceInr'}])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+async def append_audit(action: Annotated[str, Field(description='Audit action verb (e.g. UPDATE_PRICE, REPLAY).', examples=['UPDATE_PRICE'])], resourceType: Annotated[str, Field(description='Resource category name.', examples=['PRODUCT'])], resourceId: Annotated[str, Field(description='Identifier of the audited resource.', examples=['SKU-1001'])], actor: Annotated[str | None, Field(description='Optional actor hint (overridden by verified JWT outside lab).', examples=['admin-1'])] = None, payload: Annotated[dict[str, Any] | None, Field(description='Optional JSON metadata payload for the audit entry.', examples=[{'field': 'listPriceInr'}])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Leave false to get a preview. Set true only after the user approved that preview.')] = False) -> Any:
     """Append an immutable hash-chained record to the MCA audit log."""
     route = '/api/v1/audit'
-    return await invoke_tool(client, tool_name='append_audit', kind='write', method='POST', route=route, json={'action': action, 'resourceType': resourceType, 'resourceId': resourceId, 'actor': actor, 'payload': payload}, idempotency_key=idempotency_key)
+    return await invoke_tool(client, tool_name='append_audit', kind='write', method='POST', route=route, json={'action': action, 'resourceType': resourceType, 'resourceId': resourceId, 'actor': actor, 'payload': payload}, idempotency_key=idempotency_key, confirm=confirm)
 
 
 @mcp.tool(name='list_audit', description='Query audit trail entries with optional resource, actor, and date filters.', annotations=tool_annotations('read', True))

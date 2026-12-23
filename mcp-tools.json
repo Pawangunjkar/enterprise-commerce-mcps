@@ -1,0 +1,3095 @@
+{
+  "api-gateway": {
+    "health": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/healthz",
+      "params": {}
+    },
+    "info": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/healthz",
+      "params": {}
+    }
+  },
+  "search-solr-indexer": {
+    "search_products": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/search/products",
+      "params": {
+        "q": {
+          "type": "str",
+          "required": false
+        },
+        "brand": {
+          "type": "str",
+          "required": false
+        },
+        "ram": {
+          "type": "int",
+          "required": false
+        },
+        "color": {
+          "type": "str",
+          "required": false
+        },
+        "minPrice": {
+          "type": "money",
+          "required": false
+        },
+        "maxPrice": {
+          "type": "money",
+          "required": false
+        },
+        "start": {
+          "type": "int",
+          "required": false
+        },
+        "rows": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "autocomplete": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/search/autocomplete",
+      "params": {
+        "q": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "pincode-master-service": {
+    "get_pincode": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/pincodes/{pincode}",
+      "params": {
+        "pincode": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "serviceability": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/pincodes/{pincode}/serviceability",
+      "params": {
+        "pincode": {
+          "type": "str",
+          "required": true
+        },
+        "origin": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "kafka-dlq-manager": {
+    "list_dlq": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/dlq",
+      "params": {
+        "topic": {
+          "type": "str",
+          "required": false
+        },
+        "status": {
+          "type": "str",
+          "required": false
+        },
+        "from": {
+          "type": "str",
+          "required": false
+        },
+        "to": {
+          "type": "str",
+          "required": false
+        },
+        "page": {
+          "type": "int",
+          "required": false
+        },
+        "size": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "replay": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/dlq/{id}/replay",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "replay_dlq_batch": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/dlq/replay-batch",
+      "params": {
+        "ids": {
+          "type": "list_str",
+          "required": true
+        },
+        "topic": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "discard_dlq": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/dlq/{id}/discard",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        },
+        "reason": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "mca-audit-trail-service": {
+    "append_audit": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/audit",
+      "params": {
+        "action": {
+          "type": "str",
+          "required": true
+        },
+        "resourceType": {
+          "type": "str",
+          "required": true
+        },
+        "resourceId": {
+          "type": "str",
+          "required": true
+        },
+        "actor": {
+          "type": "str",
+          "required": false
+        },
+        "payload": {
+          "type": "dict",
+          "required": false
+        }
+      }
+    },
+    "list_audit": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/audit",
+      "params": {
+        "resourceType": {
+          "type": "str",
+          "required": false
+        },
+        "resourceId": {
+          "type": "str",
+          "required": false
+        },
+        "actor": {
+          "type": "str",
+          "required": false
+        },
+        "from": {
+          "type": "str",
+          "required": false
+        },
+        "to": {
+          "type": "str",
+          "required": false
+        },
+        "page": {
+          "type": "int",
+          "required": false
+        },
+        "size": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "verify_audit_chain": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/audit/verify",
+      "params": {
+        "from": {
+          "type": "str",
+          "required": false
+        },
+        "to": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "notification-service": {
+    "send_notification": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/notifications",
+      "params": {
+        "channel": {
+          "type": "str",
+          "required": true
+        },
+        "to": {
+          "type": "str",
+          "required": true
+        },
+        "template": {
+          "type": "str",
+          "required": true
+        },
+        "params": {
+          "type": "dict",
+          "required": false
+        },
+        "customerId": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "get_notification": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/notifications/{id}",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "product-service": {
+    "list_products": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/products",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": false
+        },
+        "status": {
+          "type": "str",
+          "required": false
+        },
+        "brand": {
+          "type": "str",
+          "required": false
+        },
+        "category": {
+          "type": "str",
+          "required": false
+        },
+        "asOf": {
+          "type": "str",
+          "required": false
+        },
+        "page": {
+          "type": "int",
+          "required": false
+        },
+        "size": {
+          "type": "int",
+          "required": false
+        },
+        "sort": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "get_product": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/products/{id}",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "create_product": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/products",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "name": {
+          "type": "str",
+          "required": true
+        },
+        "hsnCode": {
+          "type": "str",
+          "required": false
+        },
+        "brand": {
+          "type": "str",
+          "required": false
+        },
+        "categoryPath": {
+          "type": "str",
+          "required": false
+        },
+        "listPriceInr": {
+          "type": "money",
+          "required": false
+        },
+        "gstSlab": {
+          "type": "int",
+          "required": false
+        },
+        "publish": {
+          "type": "bool",
+          "required": false
+        }
+      }
+    },
+    "activate_product": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "PUT",
+      "path": "/api/v1/products/{id}/activate",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "retire_product": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "PUT",
+      "path": "/api/v1/products/{id}/retire",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "stage_product": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "PUT",
+      "path": "/api/v1/products/{id}/stage",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "relist_product": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "PUT",
+      "path": "/api/v1/products/{id}/relist",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "variant-matrix-service": {
+    "explode_variants": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/catalog/variants/explode",
+      "params": {
+        "baseSku": {
+          "type": "str",
+          "required": true
+        },
+        "axes": {
+          "type": "list_dict",
+          "required": true
+        },
+        "basePrice": {
+          "type": "money",
+          "required": false
+        }
+      }
+    },
+    "materialize_variants": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/catalog/variants/{baseSku}/materialize",
+      "params": {
+        "baseSku": {
+          "type": "str",
+          "required": true
+        },
+        "baseName": {
+          "type": "str",
+          "required": false
+        },
+        "hsnCode": {
+          "type": "str",
+          "required": false
+        },
+        "brand": {
+          "type": "str",
+          "required": false
+        },
+        "categoryPath": {
+          "type": "str",
+          "required": false
+        },
+        "gstSlab": {
+          "type": "int",
+          "required": false
+        },
+        "matrix": {
+          "type": "dict",
+          "required": false
+        }
+      }
+    }
+  },
+  "serial-imei-tracking-service": {
+    "ingest_imei": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/imei/ingest",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "imei1": {
+          "type": "str",
+          "required": true
+        },
+        "imei2": {
+          "type": "str",
+          "required": false
+        },
+        "serial": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "get_imei": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/imei/{imei}",
+      "params": {
+        "imei": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "b2b-tiered-catalog-service": {
+    "b2b_quote": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/catalog/b2b/quote",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "qty": {
+          "type": "int",
+          "required": true
+        },
+        "accountId": {
+          "type": "str",
+          "required": false
+        },
+        "moq": {
+          "type": "int",
+          "required": false
+        },
+        "tiers": {
+          "type": "list_dict",
+          "required": false
+        }
+      }
+    },
+    "get_b2b_tiers": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/catalog/b2b/tiers",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "upsert_b2b_tiers": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/catalog/b2b/tiers",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "moq": {
+          "type": "int",
+          "required": true
+        },
+        "tiers": {
+          "type": "list_dict",
+          "required": true
+        },
+        "accountTier": {
+          "type": "str",
+          "required": false
+        },
+        "validFrom": {
+          "type": "str",
+          "required": false
+        },
+        "validTo": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "component-bundle-service": {
+    "price_bundle": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/catalog/bundles/price",
+      "params": {
+        "bundleSku": {
+          "type": "str",
+          "required": false
+        },
+        "components": {
+          "type": "list_dict",
+          "required": false
+        },
+        "bundleDiscountPct": {
+          "type": "money",
+          "required": false
+        }
+      }
+    },
+    "upsert_bundle": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/catalog/bundles",
+      "params": {
+        "bundleSku": {
+          "type": "str",
+          "required": true
+        },
+        "components": {
+          "type": "list_dict",
+          "required": true
+        },
+        "bundleDiscountPct": {
+          "type": "money",
+          "required": false
+        }
+      }
+    },
+    "get_bundle": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/catalog/bundles/{bundleSku}",
+      "params": {
+        "bundleSku": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "cpq-rule-engine": {
+    "evaluate_cpq": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/catalog/cpq/evaluate",
+      "params": {
+        "parentSku": {
+          "type": "str",
+          "required": true
+        },
+        "selected": {
+          "type": "list_str",
+          "required": false
+        },
+        "rules": {
+          "type": "list_dict",
+          "required": false
+        }
+      }
+    },
+    "upsert_cpq_rules": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/catalog/cpq/rules",
+      "params": {
+        "parentSku": {
+          "type": "str",
+          "required": true
+        },
+        "rules": {
+          "type": "list_dict",
+          "required": true
+        }
+      }
+    },
+    "get_cpq_rules": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/catalog/cpq/rules/{parentSku}",
+      "params": {
+        "parentSku": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "dynamic-schema-engine": {
+    "validate_schema": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/catalog/schema/validate",
+      "params": {
+        "instance": {
+          "type": "dict",
+          "required": true
+        },
+        "categoryPath": {
+          "type": "str",
+          "required": false
+        },
+        "schema": {
+          "type": "dict",
+          "required": false
+        }
+      }
+    },
+    "list_schema_categories": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/catalog/schema/categories",
+      "params": {
+        "categoryPath": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "upsert_schema_category": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/catalog/schema/categories",
+      "params": {
+        "categoryPath": {
+          "type": "str",
+          "required": true
+        },
+        "schema": {
+          "type": "dict",
+          "required": true
+        }
+      }
+    }
+  },
+  "offer-promotion-service": {
+    "create_offer": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/offers",
+      "params": {
+        "offerCode": {
+          "type": "str",
+          "required": true
+        },
+        "discountKind": {
+          "type": "str",
+          "required": true
+        },
+        "discountValue": {
+          "type": "money",
+          "required": true
+        },
+        "offerType": {
+          "type": "str",
+          "required": false
+        },
+        "validFrom": {
+          "type": "str",
+          "required": false
+        },
+        "validTo": {
+          "type": "str",
+          "required": false
+        },
+        "sku": {
+          "type": "str",
+          "required": false
+        },
+        "productId": {
+          "type": "str",
+          "required": false
+        },
+        "categoryPath": {
+          "type": "str",
+          "required": false
+        },
+        "maxUses": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "list_offers": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/offers",
+      "params": {
+        "status": {
+          "type": "str",
+          "required": false
+        },
+        "sku": {
+          "type": "str",
+          "required": false
+        },
+        "offerCode": {
+          "type": "str",
+          "required": false
+        },
+        "asOf": {
+          "type": "str",
+          "required": false
+        },
+        "page": {
+          "type": "int",
+          "required": false
+        },
+        "size": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "cancel_offer": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "PUT",
+      "path": "/api/v1/offers/{id}/cancel",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "temporal-activation-service": {
+    "time_travel": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/catalog/time-travel",
+      "params": {
+        "asOf": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "media-dam-service": {
+    "health": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/healthz",
+      "params": {}
+    },
+    "get_media_asset": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/catalog/media/{id}",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "bulk-catalog-import-service": {
+    "health": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/healthz",
+      "params": {}
+    },
+    "get_import_job": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/catalog/imports/{jobId}",
+      "params": {
+        "jobId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "catalog-sync-publisher": {
+    "health": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/healthz",
+      "params": {}
+    }
+  },
+  "cart-service": {
+    "get_cart": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/carts/{cartId}",
+      "params": {
+        "cartId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "add_cart_item": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/carts/{cartId}/items",
+      "params": {
+        "cartId": {
+          "type": "str",
+          "required": true
+        },
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "qty": {
+          "type": "int",
+          "required": true
+        }
+      }
+    },
+    "update_cart_item": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "PUT",
+      "path": "/api/v1/carts/{cartId}/items/{sku}",
+      "params": {
+        "cartId": {
+          "type": "str",
+          "required": true
+        },
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "qty": {
+          "type": "int",
+          "required": true
+        }
+      }
+    },
+    "remove_cart_item": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "DELETE",
+      "path": "/api/v1/carts/{cartId}/items/{sku}",
+      "params": {
+        "cartId": {
+          "type": "str",
+          "required": true
+        },
+        "sku": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "checkout-service": {
+    "create_checkout_intent": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/checkout/intent",
+      "params": {
+        "cartId": {
+          "type": "str",
+          "required": true
+        },
+        "pincode": {
+          "type": "str",
+          "required": true
+        },
+        "paymentMode": {
+          "type": "str",
+          "required": true
+        },
+        "gstin": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "get_checkout_intent": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/checkout/{checkoutId}",
+      "params": {
+        "checkoutId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "order-orchestrator": {
+    "place_order": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/orders",
+      "params": {
+        "cartId": {
+          "type": "str",
+          "required": true
+        },
+        "pincode": {
+          "type": "str",
+          "required": true
+        },
+        "paymentMode": {
+          "type": "str",
+          "required": true
+        },
+        "lines": {
+          "type": "list_dict",
+          "required": false
+        },
+        "checkoutId": {
+          "type": "str",
+          "required": false
+        },
+        "addressLine": {
+          "type": "str",
+          "required": false
+        },
+        "buyerGstin": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "list_orders": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/orders",
+      "params": {
+        "customer": {
+          "type": "str",
+          "required": false
+        },
+        "page": {
+          "type": "int",
+          "required": false
+        },
+        "size": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "get_order": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/orders/{id}",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "dispatch_order": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/orders/{id}/dispatch",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "cancel_order": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/orders/{id}/cancel",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        },
+        "reason": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "get_order_saga": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/orders/{id}/saga",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "suggest_recommendations": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/recommendations",
+      "params": {
+        "skus": {
+          "type": "list_str",
+          "required": true
+        },
+        "customerId": {
+          "type": "str",
+          "required": false
+        },
+        "limit": {
+          "type": "int",
+          "required": false
+        }
+      }
+    }
+  },
+  "dynamic-price-engine": {
+    "calculate_price": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/prices/calculate",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "qty": {
+          "type": "int",
+          "required": false
+        },
+        "offerCodes": {
+          "type": "list_str",
+          "required": false
+        },
+        "redeemLoyalty": {
+          "type": "bool",
+          "required": false
+        }
+      }
+    }
+  },
+  "atp-inventory-service": {
+    "lock_stock": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/inventory/lock",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "orderId": {
+          "type": "str",
+          "required": false
+        },
+        "qty": {
+          "type": "int",
+          "required": true
+        },
+        "warehouse": {
+          "type": "str",
+          "required": false
+        },
+        "holdMinutes": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "unlock_stock": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/inventory/unlock",
+      "params": {
+        "reservationId": {
+          "type": "str",
+          "required": false
+        },
+        "orderId": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "commit_stock": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/inventory/commit",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": false
+        },
+        "reservationId": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "get_stock": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/inventory/stock/{sku}",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "warehouse": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "wms-fulfillment-service": {
+    "create_wave": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/wms/waves",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        },
+        "lines": {
+          "type": "list_dict",
+          "required": true
+        },
+        "warehouse": {
+          "type": "str",
+          "required": false
+        },
+        "originPincode": {
+          "type": "str",
+          "required": false
+        },
+        "destinationPincode": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "list_waves_for_order": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/wms/waves",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "pick_wave": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/wms/waves/{waveId}/pick",
+      "params": {
+        "waveId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "pack_wave": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/wms/waves/{waveId}/pack",
+      "params": {
+        "waveId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "ship_wave": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/wms/waves/{waveId}/ship",
+      "params": {
+        "waveId": {
+          "type": "str",
+          "required": true
+        },
+        "carrier": {
+          "type": "str",
+          "required": false
+        },
+        "awb": {
+          "type": "str",
+          "required": false
+        },
+        "originPincode": {
+          "type": "str",
+          "required": false
+        },
+        "destinationPincode": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "cancel_wave": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/wms/waves/{waveId}/cancel",
+      "params": {
+        "waveId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "ondc-seller-gateway": {
+    "beckn_search": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/ondc/search",
+      "params": {
+        "payload": {
+          "type": "dict",
+          "required": true
+        }
+      }
+    },
+    "beckn_select": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/ondc/select",
+      "params": {
+        "payload": {
+          "type": "dict",
+          "required": true
+        }
+      }
+    },
+    "beckn_init": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/ondc/init",
+      "params": {
+        "payload": {
+          "type": "dict",
+          "required": true
+        }
+      }
+    },
+    "beckn_confirm": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/ondc/confirm",
+      "params": {
+        "payload": {
+          "type": "dict",
+          "required": true
+        }
+      }
+    },
+    "beckn_status": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/ondc/status",
+      "params": {
+        "payload": {
+          "type": "dict",
+          "required": true
+        }
+      }
+    },
+    "beckn_track": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/ondc/track",
+      "params": {
+        "payload": {
+          "type": "dict",
+          "required": true
+        }
+      }
+    },
+    "beckn_cancel": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/ondc/cancel",
+      "params": {
+        "payload": {
+          "type": "dict",
+          "required": true
+        }
+      }
+    }
+  },
+  "carrier-logistics-service": {
+    "check_serviceability": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/logistics/{carrier}/serviceability",
+      "params": {
+        "carrier": {
+          "type": "str",
+          "required": true
+        },
+        "originPincode": {
+          "type": "str",
+          "required": false
+        },
+        "destinationPincode": {
+          "type": "str",
+          "required": false
+        },
+        "weightKg": {
+          "type": "money",
+          "required": false
+        },
+        "declaredValueInr": {
+          "type": "money",
+          "required": false
+        },
+        "cod": {
+          "type": "bool",
+          "required": false
+        }
+      }
+    },
+    "create_waybill": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/logistics/{carrier}/waybills",
+      "params": {
+        "carrier": {
+          "type": "str",
+          "required": true
+        },
+        "orderId": {
+          "type": "str",
+          "required": false
+        },
+        "consigneeName": {
+          "type": "str",
+          "required": false
+        },
+        "consigneeMobile": {
+          "type": "str",
+          "required": false
+        },
+        "destinationPincode": {
+          "type": "str",
+          "required": false
+        },
+        "destinationAddress": {
+          "type": "str",
+          "required": false
+        },
+        "weightKg": {
+          "type": "money",
+          "required": false
+        },
+        "collectableInr": {
+          "type": "money",
+          "required": false
+        },
+        "cod": {
+          "type": "bool",
+          "required": false
+        }
+      }
+    },
+    "get_order_shipment": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/logistics/orders/{orderId}/shipment",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "get_shipment": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/logistics/shipments/{awb}",
+      "params": {
+        "awb": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "bopis-pickup-service": {
+    "reserve_pickup": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/bopis/reservations",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        },
+        "hub": {
+          "type": "str",
+          "required": true
+        },
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "qty": {
+          "type": "int",
+          "required": true
+        },
+        "recipientPhone": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "mark_pickup_ready": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/bopis/reservations/{id}/ready",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "collect_pickup": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/bopis/reservations/{id}/collect",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        },
+        "code": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "ndr-returns-rma-service": {
+    "ndr_action": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/ndr/{awb}/action",
+      "params": {
+        "awb": {
+          "type": "str",
+          "required": true
+        },
+        "action": {
+          "type": "str",
+          "required": true
+        },
+        "reason": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "create_return_rma": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/ndr/returns",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        },
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "reason": {
+          "type": "str",
+          "required": true
+        },
+        "refundAmountInr": {
+          "type": "money",
+          "required": false
+        },
+        "qty": {
+          "type": "int",
+          "required": false
+        },
+        "imei": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "update_return_status": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/ndr/returns/{id}/status",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        },
+        "status": {
+          "type": "str",
+          "required": true
+        },
+        "qcNotes": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "catalog-consumer-service": {
+    "health": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/healthz",
+      "params": {}
+    }
+  },
+  "gst-tax-engine": {
+    "compute_gst": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/gst/compute",
+      "params": {
+        "taxable": {
+          "type": "money",
+          "required": false
+        },
+        "inclusiveAmount": {
+          "type": "money",
+          "required": false
+        },
+        "slab": {
+          "type": "int",
+          "required": false
+        },
+        "originState": {
+          "type": "str",
+          "required": false
+        },
+        "destState": {
+          "type": "str",
+          "required": false
+        },
+        "hsn": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "split_inclusive_gst": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/gst/split-inclusive",
+      "params": {
+        "inclusiveAmount": {
+          "type": "money",
+          "required": false
+        },
+        "slab": {
+          "type": "int",
+          "required": false
+        },
+        "originState": {
+          "type": "str",
+          "required": false
+        },
+        "destState": {
+          "type": "str",
+          "required": false
+        },
+        "hsn": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "eway_bill": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/gst/eway-bill",
+      "params": {
+        "consignmentValue": {
+          "type": "money",
+          "required": false
+        },
+        "taxable": {
+          "type": "money",
+          "required": false
+        },
+        "slab": {
+          "type": "int",
+          "required": false
+        },
+        "originState": {
+          "type": "str",
+          "required": false
+        },
+        "destState": {
+          "type": "str",
+          "required": false
+        },
+        "hsn": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "tcs-tds-compliance-engine": {
+    "compute_tcs_194o": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/tcs/194o",
+      "params": {
+        "gmv": {
+          "type": "money",
+          "required": true
+        }
+      }
+    },
+    "compute_tds_194o": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/tds/194o",
+      "params": {
+        "gmv": {
+          "type": "money",
+          "required": true
+        }
+      }
+    },
+    "compute_gst_tcs_section52": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/tcs/gst-section52",
+      "params": {
+        "netTaxableValue": {
+          "type": "money",
+          "required": true
+        },
+        "originState": {
+          "type": "str",
+          "required": false
+        },
+        "destState": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "price-book-service": {
+    "get_price_book": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/price-books/{sku}",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "channel": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "upsert_price_book": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "PUT",
+      "path": "/api/v1/price-books/{sku}",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "mrp": {
+          "type": "money",
+          "required": true
+        },
+        "price": {
+          "type": "money",
+          "required": true
+        },
+        "channel": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "subscription-emi-service": {
+    "emi_quote": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/emi/quote",
+      "params": {
+        "principal": {
+          "type": "money",
+          "required": true
+        },
+        "months": {
+          "type": "int",
+          "required": true
+        },
+        "noCostOffer": {
+          "type": "bool",
+          "required": false
+        }
+      }
+    }
+  },
+  "payment-gateway-service": {
+    "create_bharat_qr": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/payments/upi/bharat-qr",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "payment_status": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/payments/{txnId}/status",
+      "params": {
+        "txnId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "list_payments": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/payments",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": false
+        },
+        "status": {
+          "type": "str",
+          "required": false
+        },
+        "page": {
+          "type": "int",
+          "required": false
+        },
+        "size": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "authorize_payment": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/payments/authorize",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        },
+        "amount": {
+          "type": "money",
+          "required": true
+        },
+        "mode": {
+          "type": "str",
+          "required": false
+        },
+        "customerId": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "capture_payment": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/payments/{id}/capture",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        },
+        "amount": {
+          "type": "money",
+          "required": false
+        }
+      }
+    },
+    "void_payment": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/payments/{id}/void",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "refund_payment": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/payments/{id}/refund",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        },
+        "amount": {
+          "type": "money",
+          "required": true
+        },
+        "reason": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "simulate_success": {
+      "kind": "danger",
+      "labOnly": true,
+      "method": "POST",
+      "path": "/api/v1/payments/{txnId}/simulate-success",
+      "params": {
+        "txnId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "payment-gateway-plugins": {
+    "health": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/healthz",
+      "params": {}
+    }
+  },
+  "cod-remittance-reconcile-service": {
+    "match_cod": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/cod/match",
+      "params": {
+        "awb": {
+          "type": "str",
+          "required": true
+        },
+        "carrierAmount": {
+          "type": "money",
+          "required": true
+        },
+        "bankAmount": {
+          "type": "money",
+          "required": true
+        }
+      }
+    },
+    "list_unmatched_cod": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/cod/unmatched",
+      "params": {}
+    }
+  },
+  "webhook-reconciliation-service": {
+    "ingest_webhook": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/payments/webhooks/{provider}",
+      "params": {
+        "provider": {
+          "type": "str",
+          "required": true
+        },
+        "rawBody": {
+          "type": "str",
+          "required": true
+        },
+        "signature": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "invoice-service": {
+    "issue_invoice": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/invoices",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        },
+        "orderNumber": {
+          "type": "str",
+          "required": false
+        },
+        "sellerGstin": {
+          "type": "str",
+          "required": false
+        },
+        "buyerGstin": {
+          "type": "str",
+          "required": false
+        },
+        "placeOfSupply": {
+          "type": "str",
+          "required": false
+        },
+        "taxable": {
+          "type": "money",
+          "required": false
+        },
+        "slab": {
+          "type": "int",
+          "required": false
+        },
+        "originState": {
+          "type": "str",
+          "required": false
+        },
+        "destState": {
+          "type": "str",
+          "required": false
+        },
+        "hsn": {
+          "type": "str",
+          "required": false
+        },
+        "lines": {
+          "type": "list_dict",
+          "required": false
+        },
+        "customerId": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "list_invoices": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/invoices",
+      "params": {
+        "page": {
+          "type": "int",
+          "required": false
+        },
+        "size": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "get_invoice": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/invoices/{id}",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "get_invoice_pdf": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/invoices/{id}/pdf",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "general-ledger-service": {
+    "post_journal": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/ledger/journals",
+      "params": {
+        "entries": {
+          "type": "list_dict",
+          "required": true
+        },
+        "refType": {
+          "type": "str",
+          "required": false
+        },
+        "refId": {
+          "type": "str",
+          "required": false
+        },
+        "narration": {
+          "type": "str",
+          "required": false
+        },
+        "journalDate": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "list_journals": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/ledger/journals",
+      "params": {
+        "from": {
+          "type": "str",
+          "required": false
+        },
+        "to": {
+          "type": "str",
+          "required": false
+        },
+        "refType": {
+          "type": "str",
+          "required": false
+        },
+        "refId": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "trial_balance": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/ledger/trial-balance",
+      "params": {
+        "asOf": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "dunning-service": {
+    "dunning_schedule": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/dunning/schedule",
+      "params": {}
+    }
+  },
+  "customer-360-service": {
+    "otp_start": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/customers/otp/start",
+      "params": {
+        "mobile": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "otp_verify": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/customers/otp/verify",
+      "params": {
+        "mobile": {
+          "type": "str",
+          "required": true
+        },
+        "otp": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "upsert_profile": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "PUT",
+      "path": "/api/v1/customers/{mobile}",
+      "params": {
+        "mobile": {
+          "type": "str",
+          "required": true
+        },
+        "pan": {
+          "type": "str",
+          "required": false
+        },
+        "gstin": {
+          "type": "str",
+          "required": false
+        },
+        "name": {
+          "type": "str",
+          "required": false
+        },
+        "email": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "get_profile": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/customers/{mobile}",
+      "params": {
+        "customer_id": {
+          "type": "str",
+          "required": false
+        },
+        "mobile": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "get_my_profile": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/customers/me",
+      "params": {}
+    },
+    "get_tax_ids": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/customers/{id}/tax-ids",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        },
+        "reveal": {
+          "type": "bool",
+          "required": false
+        },
+        "reason": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "assisted-sales-service": {
+    "create_paylink": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/assisted-sales/paylinks",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        },
+        "mobile": {
+          "type": "str",
+          "required": false
+        },
+        "channel": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "get_paylink": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/assisted-sales/paylinks/{token}",
+      "params": {
+        "token": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "account-hierarchy-service": {
+    "account_tree": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/accounts/tree",
+      "params": {
+        "root": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "create_account": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/accounts",
+      "params": {
+        "name": {
+          "type": "str",
+          "required": true
+        },
+        "parentId": {
+          "type": "str",
+          "required": false
+        },
+        "gstin": {
+          "type": "str",
+          "required": false
+        },
+        "accountTier": {
+          "type": "str",
+          "required": false
+        },
+        "creditLimitInr": {
+          "type": "money",
+          "required": false
+        }
+      }
+    }
+  },
+  "contact-address-service": {
+    "autofill_address": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/addresses/autofill",
+      "params": {
+        "pincode": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "support-ticket-service": {
+    "create_ticket": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/tickets",
+      "params": {
+        "subject": {
+          "type": "str",
+          "required": true
+        },
+        "description": {
+          "type": "str",
+          "required": false
+        },
+        "orderId": {
+          "type": "str",
+          "required": false
+        },
+        "customerId": {
+          "type": "str",
+          "required": false
+        },
+        "priority": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "list_tickets": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/tickets",
+      "params": {
+        "customerId": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "get_ticket": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/tickets/{id}",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "update_ticket_status": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "PATCH",
+      "path": "/api/v1/tickets/{id}/status",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        },
+        "status": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "loyalty-rewards-service": {
+    "get_loyalty": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/loyalty/{customerId}",
+      "params": {
+        "customerId": {
+          "type": "str",
+          "required": true
+        },
+        "festivalMultiplier": {
+          "type": "money",
+          "required": false
+        }
+      }
+    },
+    "redeem_loyalty": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/loyalty/{customerId}/redeem",
+      "params": {
+        "customerId": {
+          "type": "str",
+          "required": true
+        },
+        "points": {
+          "type": "int",
+          "required": true
+        },
+        "orderId": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "cart-abandonment-service": {
+    "mark_abandoned": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/carts/abandonment",
+      "params": {
+        "cartId": {
+          "type": "str",
+          "required": true
+        },
+        "customerId": {
+          "type": "str",
+          "required": false
+        },
+        "channel": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "dpdp-compliance-service": {
+    "record_consent": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/dpdp/consent",
+      "params": {
+        "purpose": {
+          "type": "str",
+          "required": true
+        },
+        "principalId": {
+          "type": "str",
+          "required": false
+        },
+        "noticeVersion": {
+          "type": "str",
+          "required": false
+        },
+        "channel": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "list_consents": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/dpdp/consent",
+      "params": {
+        "principalId": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "withdraw_consent": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "DELETE",
+      "path": "/api/v1/dpdp/consent/{purpose}",
+      "params": {
+        "purpose": {
+          "type": "str",
+          "required": true
+        },
+        "principalId": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "create_dpdp_request": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/dpdp/requests",
+      "params": {
+        "requestType": {
+          "type": "str",
+          "required": true
+        },
+        "details": {
+          "type": "str",
+          "required": false
+        },
+        "reason": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "list_dpdp_requests": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/dpdp/requests",
+      "params": {}
+    },
+    "anonymize_customer": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/dpdp/anonymize/{customerId}",
+      "params": {
+        "customerId": {
+          "type": "str",
+          "required": true
+        },
+        "reason": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "ecommerce-storefront-portal": {
+    "search_store": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/search/products",
+      "params": {
+        "q": {
+          "type": "str",
+          "required": false
+        },
+        "brand": {
+          "type": "str",
+          "required": false
+        },
+        "start": {
+          "type": "int",
+          "required": false
+        },
+        "rows": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "check_edd": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/pincodes/{pincode}/serviceability",
+      "params": {
+        "pincode": {
+          "type": "str",
+          "required": true
+        },
+        "origin": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "create_upi_qr": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/payments/upi/bharat-qr",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "master-admin-portal": {
+    "list_dlq": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/dlq",
+      "params": {
+        "status": {
+          "type": "str",
+          "required": false
+        },
+        "page": {
+          "type": "int",
+          "required": false
+        },
+        "size": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "replay_dlq": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/dlq/{id}/replay",
+      "params": {
+        "id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "list_audit": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/audit",
+      "params": {
+        "resourceType": {
+          "type": "str",
+          "required": false
+        },
+        "page": {
+          "type": "int",
+          "required": false
+        },
+        "size": {
+          "type": "int",
+          "required": false
+        }
+      }
+    }
+  },
+  "catalog-admin-studio": {
+    "list_products": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/products",
+      "params": {
+        "page": {
+          "type": "int",
+          "required": false
+        },
+        "size": {
+          "type": "int",
+          "required": false
+        }
+      }
+    },
+    "ingest_imei": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/imei/ingest",
+      "params": {
+        "sku": {
+          "type": "str",
+          "required": true
+        },
+        "imei1": {
+          "type": "str",
+          "required": true
+        },
+        "imei2": {
+          "type": "str",
+          "required": false
+        },
+        "serial": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "time_travel": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/catalog/time-travel",
+      "params": {
+        "asOf": {
+          "type": "str",
+          "required": true
+        }
+      }
+    }
+  },
+  "order-admin-portal": {
+    "place_order": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/orders",
+      "params": {
+        "cartId": {
+          "type": "str",
+          "required": true
+        },
+        "pincode": {
+          "type": "str",
+          "required": true
+        },
+        "paymentMode": {
+          "type": "str",
+          "required": true
+        },
+        "lines": {
+          "type": "list_dict",
+          "required": false
+        },
+        "checkoutId": {
+          "type": "str",
+          "required": false
+        },
+        "addressLine": {
+          "type": "str",
+          "required": false
+        },
+        "buyerGstin": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "create_wave": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/wms/waves",
+      "params": {
+        "orderId": {
+          "type": "str",
+          "required": true
+        },
+        "lines": {
+          "type": "list_dict",
+          "required": true
+        },
+        "warehouse": {
+          "type": "str",
+          "required": false
+        },
+        "originPincode": {
+          "type": "str",
+          "required": false
+        },
+        "destinationPincode": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "ndr_action": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/ndr/{awb}/action",
+      "params": {
+        "awb": {
+          "type": "str",
+          "required": true
+        },
+        "action": {
+          "type": "str",
+          "required": true
+        },
+        "reason": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "billing-admin-portal": {
+    "compute_gst": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/gst/compute",
+      "params": {
+        "taxable": {
+          "type": "money",
+          "required": false
+        },
+        "inclusiveAmount": {
+          "type": "money",
+          "required": false
+        },
+        "slab": {
+          "type": "int",
+          "required": false
+        },
+        "originState": {
+          "type": "str",
+          "required": false
+        },
+        "destState": {
+          "type": "str",
+          "required": false
+        },
+        "hsn": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "compute_tcs_194o": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/tcs/194o",
+      "params": {
+        "gmv": {
+          "type": "money",
+          "required": true
+        }
+      }
+    },
+    "post_journal": {
+      "kind": "danger",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/ledger/journals",
+      "params": {
+        "entries": {
+          "type": "list_dict",
+          "required": true
+        },
+        "refType": {
+          "type": "str",
+          "required": false
+        },
+        "refId": {
+          "type": "str",
+          "required": false
+        },
+        "narration": {
+          "type": "str",
+          "required": false
+        },
+        "journalDate": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  },
+  "crm-admin-portal": {
+    "otp_start": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/customers/otp/start",
+      "params": {
+        "mobile": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "create_ticket": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/tickets",
+      "params": {
+        "subject": {
+          "type": "str",
+          "required": true
+        },
+        "description": {
+          "type": "str",
+          "required": false
+        },
+        "orderId": {
+          "type": "str",
+          "required": false
+        },
+        "customerId": {
+          "type": "str",
+          "required": false
+        },
+        "priority": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "account_tree": {
+      "kind": "read",
+      "labOnly": false,
+      "method": "GET",
+      "path": "/api/v1/accounts/tree",
+      "params": {
+        "root": {
+          "type": "str",
+          "required": false
+        }
+      }
+    },
+    "record_consent": {
+      "kind": "write",
+      "labOnly": false,
+      "method": "POST",
+      "path": "/api/v1/dpdp/consent",
+      "params": {
+        "purpose": {
+          "type": "str",
+          "required": true
+        },
+        "principalId": {
+          "type": "str",
+          "required": false
+        },
+        "noticeVersion": {
+          "type": "str",
+          "required": false
+        },
+        "channel": {
+          "type": "str",
+          "required": false
+        }
+      }
+    }
+  }
+}

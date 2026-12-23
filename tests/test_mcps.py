@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import importlib
 import json
+import re
 import sys
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 import respx
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 from mcp import ClientSession
 from mcp.server.lowlevel.server import NotificationOptions
 from mcp.server.mcpserver.exceptions import ToolError
@@ -81,6 +87,12 @@ def test_generator_is_deterministic() -> None:
         actual = (src_dir / f"{app.module}.py").read_text(encoding="utf-8")
         assert actual == generate_mcps.render_module(app)
 
+    assert (ROOT / "mcp-tools.json").read_text(encoding="utf-8") == generate_mcps.render_manifest(generate_mcps.APPS)
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert readme == generate_mcps.replace_tool_table(readme, generate_mcps.APPS), "run tools/generate_mcps.py"
+    scripts = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert all(line in scripts for line in expected_scripts.splitlines())
+
     assert (src_dir / "all_in_one.py").read_text(encoding="utf-8") == generate_mcps.render_all_in_one(
         generate_mcps.APPS
     )
@@ -98,6 +110,11 @@ async def test_all_54_servers_register_tools_with_descriptions_and_annotations()
             assert tool.description and tool.description.strip(), f"{mod_name}.{tool.name} missing description"
             assert tool.annotations is not None, f"{mod_name}.{tool.name} missing annotations"
             assert tool.annotations.read_only_hint is not None
+            takes_confirm = "confirm" in tool.input_schema["properties"]
+            assert takes_confirm == (not tool.annotations.read_only_hint), f"{mod_name}.{tool.name}"
+            for name, schema in tool.input_schema["properties"].items():
+                assert schema.get("description"), f"{mod_name}.{tool.name}({name}) has no description"
+        assert "confirm=true only after the user approves" in mod.mcp.instructions
 
 
 async def test_memory_transport_handshake_and_all_in_one_filtering(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -234,7 +251,7 @@ async def test_http_422_problem_detail_surfaces_clean_mcp_error(monkeypatch: pyt
             )
         )
         async with _in_memory_session(tax_mod.mcp) as session:
-            res = await session.call_tool("compute_gst", {"payload": {"items": []}})
+            res = await session.call_tool("compute_gst", {"taxable": "100.00"})
             assert res.is_error is True
             msg = res.content[0].text
             assert "Unprocessable Entity" in msg
@@ -309,7 +326,7 @@ async def test_schema_validation_required_args_and_money_strings(monkeypatch: py
 
             good_money = await session.call_tool(
                 "authorize_payment",
-                {"orderId": "ord-1", "amount": "49999.00"},
+                {"orderId": "ord-1", "amount": "49999.00", "confirm": True},
             )
             assert not good_money.is_error
             assert route.call_count == 1
@@ -319,8 +336,149 @@ async def test_schema_validation_required_args_and_money_strings(monkeypatch: py
     await client.aclose()
 
 
-def test_sync_from_openapi_when_suite_present() -> None:
+async def _call(module: str, tool: str, args: dict[str, Any], monkeypatch: pytest.MonkeyPatch, **reply: Any):
+    """Call one tool against a mocked gateway; return (result, requests the gateway saw)."""
+    monkeypatch.delenv("ECS_MCP_READ_ONLY", raising=False)
+    mod = importlib.reload(importlib.import_module(f"ecs_mcps.{module}"))
+    client = _swap_client_transport(mod)
+    reply = reply or {"status_code": 200, "json": {"success": True, "data": {}}}
+    with respx.mock(assert_all_called=False, base_url="http://gateway.test") as mock:
+        route = mock.route().mock(return_value=httpx.Response(**reply))
+        async with _in_memory_session(mod.mcp) as session:
+            result = await session.call_tool(tool, args)
+        requests = [call.request for call in route.calls]
+    await client.aclose()
+    return result, requests
+
+
+async def test_no_tool_that_changes_data_acts_without_confirm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every write and danger tool of every server: the first call returns a preview and sends nothing."""
+    monkeypatch.delenv("ECS_MCP_READ_ONLY", raising=False)
+    monkeypatch.setenv("ECS_MCP_LAB", "1")
+    checked = 0
+    for app in generate_mcps.APPS:
+        changing = [t for t in app.tools if t.kind != "read"]
+        if not changing:
+            continue
+        mod = importlib.reload(importlib.import_module(f"ecs_mcps.{app.module}"))
+        client = _swap_client_transport(mod)
+        with respx.mock(assert_all_called=False) as mock:
+            anything = mock.route().mock(return_value=httpx.Response(200, json={}))
+            async with _in_memory_session(mod.mcp) as session:
+                for tool in changing:
+                    args = {p.name: p.example for p in tool.params if p.required}
+                    result = await session.call_tool(tool.name, args)
+                    assert not result.is_error, f"{app.title}.{tool.name}: {result.content[0].text}"
+                    preview = json.loads(result.content[0].text)
+                    assert preview["preview"] is True and preview["kind"] == tool.kind
+                    checked += 1
+            assert anything.call_count == 0, app.title
+        await client.aclose()
+    assert checked > 60
+
+
+async def test_body_fields_travel_in_the_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, requests = await _call(
+        "wms_fulfillment_service", "ship_wave", {"waveId": "w-1", "awb": "LAB-1", "confirm": True}, monkeypatch
+    )
+    assert json.loads(requests[0].content) == {"awb": "LAB-1"}
+    assert not requests[0].url.query
+    _, requests = await _call(
+        "bopis_pickup_service", "collect_pickup", {"id": "r-1", "code": "123456", "confirm": True}, monkeypatch
+    )
+    assert json.loads(requests[0].content) == {"code": "123456"}
+
+
+async def test_changing_a_cart_line_needs_an_explicit_quantity(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The suite reads a missing quantity as 0, which removes the line
+    result, requests = await _call(
+        "cart_service", "update_cart_item", {"cartId": "c-1", "sku": "SKU-1", "confirm": True}, monkeypatch
+    )
+    assert result.is_error and requests == []
+
+
+async def test_webhook_body_is_sent_byte_for_byte(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = '{"event" : "payment.captured",  "amount":1}'
+    _, requests = await _call(
+        "webhook_reconciliation_service",
+        "ingest_webhook",
+        {"provider": "razorpay", "rawBody": raw, "signature": "abc", "confirm": True},
+        monkeypatch,
+    )
+    assert requests[0].content.decode() == raw
+    assert requests[0].headers["X-Razorpay-Signature"] == "abc"
+
+
+async def test_beckn_requests_are_signed_like_the_gateway_expects(monkeypatch: pytest.MonkeyPatch) -> None:
+    payload = {"context": {"action": "search", "bap_id": "lab-bap.local"}, "message": {"note": "नमस्ते"}}
+    monkeypatch.delenv("ECS_ONDC_PRIVATE_KEY", raising=False)
+    result, requests = await _call(
+        "ondc_seller_gateway", "beckn_search", {"payload": payload, "confirm": True}, monkeypatch
+    )
+    assert result.is_error and "ECS_ONDC_PRIVATE_KEY" in result.content[0].text and requests == []
+
+    key = Ed25519PrivateKey.generate()
+    der = key.private_bytes(Encoding.DER, PrivateFormat.PKCS8, NoEncryption())
+    monkeypatch.setenv("ECS_ONDC_PRIVATE_KEY", base64.b64encode(der).decode())
+    monkeypatch.setenv("ECS_ONDC_KEY_ID", "lab-bap.local|k1|ed25519")
+    _, requests = await _call("ondc_seller_gateway", "beckn_search", {"payload": payload, "confirm": True}, monkeypatch)
+    header = requests[0].headers["Authorization"]
+    fields = dict(re.findall(r'(\w+)="([^"]*)"', header))
+    assert header.startswith("Signature ") and fields["keyId"] == "lab-bap.local|k1|ed25519"
+    digest = base64.b64encode(hashlib.blake2b(requests[0].content, digest_size=64).digest()).decode()
+    signed = f"(created): {fields['created']}\n(expires): {fields['expires']}\ndigest: BLAKE-512={digest}"
+    key.public_key().verify(base64.b64decode(fields["signature"]), signed.encode())  # raises when wrong
+    assert json.loads(requests[0].content) == payload
+
+
+async def test_binary_answers_are_described_not_dumped(monkeypatch: pytest.MonkeyPatch) -> None:
+    result, _ = await _call(
+        "invoice_service",
+        "get_invoice_pdf",
+        {"id": "inv-1"},
+        monkeypatch,
+        status_code=200,
+        content=b"%PDF-1.4 binary",
+        headers={"content-type": "application/pdf"},
+    )
+    assert json.loads(result.content[0].text) == {
+        "ok": True, "status": 200, "contentType": "application/pdf", "bytes": 15
+    }
+
+
+def _suite_openapi() -> Path:
     suite_openapi = ROOT.parent / "enterprise-commerce-suite" / "docs" / "openapi"
     if not suite_openapi.is_dir():
         pytest.skip("Sibling enterprise-commerce-suite OpenAPI directory not checked out")
-    assert sync_from_openapi.check_sync(suite_openapi) == []
+    return suite_openapi
+
+
+def test_every_tool_matches_the_suite_openapi() -> None:
+    assert sync_from_openapi.check_sync(_suite_openapi()) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ({"path": "/api/v1/imei/renamed"}, "route not found"),
+        ({"params": ()}, "missing required"),
+        ({"location": "query"}, "reads it from the body"),
+        ({"type": "int"}, "expects string"),
+        ({"name": "imeiOne"}, "does not exist"),
+    ],
+)
+def test_the_openapi_check_notices_drift(
+    change: dict[str, Any], expected: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = next(a for a in generate_mcps.APPS if a.module == "serial_imei_tracking_service")
+    tool = next(t for t in app.tools if t.name == "ingest_imei")
+    if set(change) & {"path", "params"}:
+        broken = replace(tool, **change)
+    else:
+        broken = replace(
+            tool, params=tuple(replace(p, **change) if p.name == "imei1" else p for p in tool.params)
+        )
+    others = tuple(t for t in app.tools if t is not tool)
+    monkeypatch.setattr(generate_mcps, "APPS", [replace(app, tools=(broken, *others))])
+    problems = [p for p in sync_from_openapi.check_sync(_suite_openapi()) if not p.startswith("[UNCOVERED")]
+    assert any(expected in p for p in problems), problems

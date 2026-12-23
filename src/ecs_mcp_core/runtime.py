@@ -13,12 +13,21 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
+from ecs_mcp_core.beckn import sign_beckn
 from ecs_mcp_core.client import EcsClient, EcsHttpError, redact
 
 MONEY_RE = re.compile(r"^\d{1,10}(\.\d{1,2})?$")
 
 
-def create_mcp_server(name: str, client: EcsClient) -> MCPServer:
+INSTRUCTIONS = (
+    " Tools whose readOnlyHint is false change data. Called without confirm they change nothing and return a preview: "
+    "show it to the user, and call again with confirm=true only after the user approves. Money values are decimal "
+    "strings in INR, such as \"1999.00\". Personal data in results is masked. If a tool answers HTTP 401 or 403, the "
+    "token in ECS_BEARER_TOKEN is missing, expired or lacks the role; ask the user, do not try other tools."
+)
+
+
+def create_mcp_server(name: str, client: EcsClient, summary: str = "") -> MCPServer:
     """Create an MCPServer whose shared AsyncClient is closed cleanly on server shutdown."""
 
     @asynccontextmanager
@@ -28,7 +37,11 @@ def create_mcp_server(name: str, client: EcsClient) -> MCPServer:
         finally:
             await client.aclose()
 
-    return MCPServer(name, lifespan=_lifespan)
+    return MCPServer(
+        name,
+        instructions=(summary.rstrip(".") + "." if summary else "") + INSTRUCTIONS,
+        lifespan=_lifespan,
+    )
 
 
 def tool_annotations(kind: str, idempotent: bool) -> ToolAnnotations:
@@ -67,26 +80,33 @@ async def invoke_tool(
     json: dict[str, Any] | None = None,
     idempotency_key: str | None = None,
     confirm: bool = False,
+    content: str | None = None,
+    headers: dict[str, str] | None = None,
+    beckn_signed: bool = False,
 ) -> Any:
-    """Enforce read-only mode, danger confirmation preview, HTTP execution, and ToolError translation."""
+    """Read-only mode, preview before any change, the HTTP call, and errors as MCP errors."""
     if os.environ.get("ECS_MCP_READ_ONLY") == "1" and kind in {"write", "danger"}:
         raise ToolError(f"Tool '{tool_name}' is blocked while ECS_MCP_READ_ONLY=1")
 
     cleaned_params = clean_payload(params) if params is not None else None
     cleaned_json = clean_payload(json) if json is not None else None
 
-    if kind == "danger" and not confirm:
-        preview_body: Any = cleaned_json if cleaned_json is not None else (cleaned_params or {})
+    if kind != "read" and not confirm:
         return {
             "preview": True,
             "tool": tool_name,
+            "kind": kind,
             "method": method.upper(),
             "path": route,
-            "body": redact(preview_body),
-            "message": "Call again with confirm=true after the user approves.",
+            "query": redact(cleaned_params or {}),
+            "body": redact(cleaned_json if cleaned_json is not None else content),
+            "message": "Nothing has been changed. Call again with confirm=true after the user approves.",
         }
 
     try:
+        if beckn_signed:
+            content, headers = sign_beckn(cleaned_json or {})
+            cleaned_json = None
         return await client.request(
             method,
             route,
@@ -94,6 +114,8 @@ async def invoke_tool(
             json=cleaned_json,
             idempotency_key=idempotency_key,
             tool_name=tool_name,
+            content=content,
+            extra_headers=headers,
         )
     except (EcsHttpError, ValueError, httpx.HTTPError) as exc:
         raise ToolError(str(exc)) from exc

@@ -7,13 +7,13 @@ from typing import Any
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('catalog-consumer-service', client)
+mcp = create_mcp_server('catalog-consumer-service', client, 'OMS local catalog SKU replica health checks')
 
 
-@mcp.tool(name='health', description='Check catalog consumer replica service health.', annotations=tool_annotations('read', True))
+@mcp.tool(name='health', description='Check the API gateway; catalog consumer replica has no public endpoint of its own to probe.', annotations=tool_annotations('read', True))
 async def health() -> Any:
-    """Check catalog consumer replica service health."""
-    route = '/actuator/health'
+    """Check the API gateway; catalog consumer replica has no public endpoint of its own to probe."""
+    route = '/healthz'
     return await invoke_tool(client, tool_name='health', kind='read', method='GET', route=route)
 
 

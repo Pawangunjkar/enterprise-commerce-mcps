@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('ecommerce-storefront-portal', client)
+mcp = create_mcp_server('ecommerce-storefront-portal', client, 'Buyer storefront journeys via the API gateway')
 
 
 @mcp.tool(name='search_store', description='Search public storefront catalog products via the API gateway.', annotations=tool_annotations('read', True))
@@ -27,10 +27,10 @@ async def check_edd(pincode: Annotated[str, Field(description='6-digit Indian po
 
 
 @mcp.tool(name='create_upi_qr', description='Generate a dynamic UPI BharatQR payment prompt for a storefront order.', annotations=tool_annotations('write', False))
-async def create_upi_qr(orderId: Annotated[str, Field(description='Order UUID to generate BharatQR for.', examples=['00000000-0000-0000-0000-000000000001'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+async def create_upi_qr(orderId: Annotated[str, Field(description='Order UUID to generate BharatQR for.', examples=['00000000-0000-0000-0000-000000000001'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Leave false to get a preview. Set true only after the user approved that preview.')] = False) -> Any:
     """Generate a dynamic UPI BharatQR payment prompt for a storefront order."""
     route = '/api/v1/payments/upi/bharat-qr'
-    return await invoke_tool(client, tool_name='create_upi_qr', kind='write', method='POST', route=route, json={'orderId': orderId}, idempotency_key=idempotency_key)
+    return await invoke_tool(client, tool_name='create_upi_qr', kind='write', method='POST', route=route, json={'orderId': orderId}, idempotency_key=idempotency_key, confirm=confirm)
 
 
 def main() -> None:

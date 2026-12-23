@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('dynamic-price-engine', client)
+mcp = create_mcp_server('dynamic-price-engine', client, 'Server-side real-time price and offer calculation')
 
 
 @mcp.tool(name='calculate_price', description='Calculate effective unit and line price server-side from price book, offers, and loyalty.', annotations=tool_annotations('read', True))

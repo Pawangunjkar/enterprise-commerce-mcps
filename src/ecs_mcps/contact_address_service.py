@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('contact-address-service', client)
+mcp = create_mcp_server('contact-address-service', client, 'Pincode address autofill lookup')
 
 
 @mcp.tool(name='autofill_address', description='Resolve city, district, and state code for checkout address autofill.', annotations=tool_annotations('read', True))

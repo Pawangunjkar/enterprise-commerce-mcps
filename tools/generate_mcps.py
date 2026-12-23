@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import keyword
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,7 +18,7 @@ class ParamSpec:
     required: bool
     description: str
     example: Any
-    location: str = "auto"  # "auto" | "path" | "query" | "body" | "raw_body" | "header"
+    location: str = "auto"  # "auto" | "path" | "query" | "body" | "raw_body" | "local" (used by custom_body only)
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class ToolSpec:
     lab_only: bool = False
     openapi_param_aliases: tuple[tuple[str, str], ...] = ()
     custom_body: str = ""
+    extra_call: str = ""  # extra keyword arguments for invoke_tool, used together with custom_body
 
 
 @dataclass(frozen=True)
@@ -68,14 +70,14 @@ APPS: list[AppSpec] = [
         title="api-gateway",
         summary="Platform API Gateway health and info endpoints",
         tools=(
-            ToolSpec("health", "GET", "/actuator/health", (), "Check API Gateway liveness and readiness status.", "read", True),
-            ToolSpec("info", "GET", "/actuator/info", (), "Fetch API Gateway build and runtime metadata.", "read", True),
+            ToolSpec("health", "GET", "/healthz", (), "Check whether the API gateway, Redis and Keycloak are up.", "read", True),
+            ToolSpec("info", "GET", "/healthz", (), "Deprecated alias of health; build metadata is no longer public.", "read", True),
         ),
     ),
     AppSpec(
         module="search_solr_indexer",
         title="search-solr-indexer",
-        summary="Apache Solr faceted product search and Hinglish autocomplete",
+        summary="Product search with filters, and name autocomplete",
         tools=(
             ToolSpec(
                 "search_products",
@@ -100,7 +102,7 @@ APPS: list[AppSpec] = [
                 "GET",
                 "/api/v1/search/autocomplete",
                 (_p("q", "str", True, "Search prefix (at least 2 characters).", "mob", "query"),),
-                "Return Hinglish/keyword autocomplete suggestions for a search prefix.",
+                "Suggest product names that start with the given text.",
                 "read",
                 True,
             ),
@@ -160,7 +162,7 @@ APPS: list[AppSpec] = [
                 "POST",
                 "/api/v1/dlq/{id}/replay",
                 (P_ID_PATH,),
-                "Replay a dead-letter Kafka record back to its original topic (dangerous; requires approval).",
+                "Replay a dead-letter Kafka record back to its original topic (requires approval).",
                 "danger",
                 True,
             ),
@@ -172,7 +174,7 @@ APPS: list[AppSpec] = [
                     _p("ids", "list_str", True, "List of DLQ UUIDs to replay (max 100).", ["00000000-0000-0000-0000-000000000001"], "body"),
                     _p("topic", "str", False, "Optional topic filter to verify matched records.", "oms.order-placed", "body"),
                 ),
-                "Replay a batch of dead-letter Kafka records (dangerous; requires approval).",
+                "Replay a batch of dead-letter Kafka records (requires approval).",
                 "danger",
                 False,
             ),
@@ -184,7 +186,7 @@ APPS: list[AppSpec] = [
                     P_ID_PATH,
                     _p("reason", "str", True, "Non-blank operational reason for discarding the DLQ record.", "Duplicate test message", "body"),
                 ),
-                "Permanently mark a dead-letter Kafka record as discarded (dangerous; requires approval).",
+                "Permanently mark a dead-letter Kafka record as discarded (requires approval).",
                 "danger",
                 False,
             ),
@@ -257,7 +259,7 @@ APPS: list[AppSpec] = [
                     _p("params", "dict", False, "Template placeholder substitutions.", {"orderNumber": "ECS-1001"}, "body"),
                     _p("customerId", "str", False, "Customer UUID used to check DPDP marketing consent.", "00000000-0000-0000-0000-000000000010", "body"),
                 ),
-                "Send an SMS, WhatsApp, or email notification to a recipient (dangerous; requires approval).",
+                "Send an SMS, WhatsApp, or email notification to a recipient (requires approval).",
                 "danger",
                 False,
             ),
@@ -327,7 +329,7 @@ APPS: list[AppSpec] = [
                 "PUT",
                 "/api/v1/products/{id}/activate",
                 (P_ID_PATH,),
-                "Activate a DRAFT or STAGED product immediately (dangerous; requires approval).",
+                "Activate a DRAFT or STAGED product immediately (requires approval).",
                 "danger",
                 True,
             ),
@@ -336,7 +338,7 @@ APPS: list[AppSpec] = [
                 "PUT",
                 "/api/v1/products/{id}/retire",
                 (P_ID_PATH,),
-                "Retire a catalog product from active selling (dangerous; requires approval).",
+                "Retire a catalog product from active selling (requires approval).",
                 "danger",
                 True,
             ),
@@ -374,8 +376,8 @@ APPS: list[AppSpec] = [
                     _p("axes", "list_dict", True, "Attribute axes list of {name, values}.", [{"name": "color", "values": ["Black", "Blue"]}], "body"),
                     _p("basePrice", "money", False, "Optional base price in INR decimal string.", "999.00", "body"),
                 ),
-                "Preview Cartesian variant combinations without persisting SKUs.",
-                "read",
+                "Work out all variant SKUs of a base SKU and store them as a draft matrix (no products are created).",
+                "write",
                 True,
             ),
             ToolSpec(
@@ -386,7 +388,7 @@ APPS: list[AppSpec] = [
                     _p("baseSku", "str", True, "Parent base SKU prefix.", "SKU-TEE", "path"),
                     _p("baseName", "str", False, "Base product title.", "Classic Cotton Tee", "body"),
                     _p("hsnCode", "str", False, "HSN tax code.", "6109", "body"),
-                    _p("brand", "str", False, "Brand name.", "M8ven", "body"),
+                    _p("brand", "str", False, "Brand name.", "Nova", "body"),
                     _p("categoryPath", "str", False, "Category taxonomy path.", "apparel/tshirts", "body"),
                     _p("gstSlab", "int", False, "GST percentage slab (e.g. 5, 12, 18).", 12, "body"),
                     _p("matrix", "dict", False, "Variant matrix Request object with axes and basePrice.", {"axes": [{"name": "color", "values": ["Black"]}]}, "body"),
@@ -438,7 +440,7 @@ APPS: list[AppSpec] = [
                 "/api/v1/catalog/b2b/quote",
                 (
                     P_SKU_BODY,
-                    _p("qty", "int", False, "Requested order quantity.", 25, "body"),
+                    _p("qty", "int", True, "Requested order quantity.", 25, "body"),
                     _p("accountId", "str", False, "Optional B2B account UUID.", "00000000-0000-0000-0000-000000000010", "body"),
                     _p("moq", "int", False, "Lab-only override MOQ.", None, "body"),
                     _p("tiers", "list_dict", False, "Lab-only tier overrides.", None, "body"),
@@ -462,8 +464,11 @@ APPS: list[AppSpec] = [
                 "/api/v1/catalog/b2b/tiers",
                 (
                     P_SKU_BODY,
-                    _p("tiers", "list_dict", True, "Tier definitions with minQty and price.", [{"minQty": 10, "unitPriceInr": "899.00"}], "body"),
-                    _p("moq", "int", False, "Minimum order quantity.", 10, "body"),
+                    _p("moq", "int", True, "Minimum order quantity (at least 1).", 10, "body"),
+                    _p("tiers", "list_dict", True, "Tiers as {minQty, unitPrice}; prices as decimal strings.", [{"minQty": 10, "unitPrice": "899.00"}], "body"),
+                    _p("accountTier", "str", False, "Account tier the prices apply to; default STANDARD.", "GOLD", "body"),
+                    _p("validFrom", "str", False, "ISO-8601 start of validity.", "2026-01-01T00:00:00Z", "body"),
+                    _p("validTo", "str", False, "ISO-8601 end of validity.", "2026-12-31T23:59:59Z", "body"),
                 ),
                 "Create or update B2B volume pricing tiers for a SKU.",
                 "write",
@@ -612,6 +617,7 @@ APPS: list[AppSpec] = [
                     _p("validFrom", "str", False, "ISO-8601 activation start timestamp.", "2026-01-01T00:00:00Z", "body"),
                     _p("validTo", "str", False, "ISO-8601 expiration timestamp.", "2026-12-31T23:59:59Z", "body"),
                     _p("sku", "str", False, "Optional target SKU.", "SKU-PHONE-001", "body"),
+                    _p("productId", "str", False, "Optional target product UUID.", None, "body"),
                     _p("categoryPath", "str", False, "Optional target category path.", "electronics", "body"),
                     _p("maxUses", "int", False, "Optional redemption cap.", 1000, "body"),
                 ),
@@ -623,8 +629,15 @@ APPS: list[AppSpec] = [
                 "list_offers",
                 "GET",
                 "/api/v1/offers",
-                (_p("status", "str", False, "Optional status filter (SCHEDULED, ACTIVE, CANCELLED).", "ACTIVE", "query"),),
-                "List promotional offers filtered optionally by status.",
+                (
+                    _p("status", "str", False, "SCHEDULED, ACTIVE, EXPIRED or CANCELLED.", "ACTIVE", "query"),
+                    _p("sku", "str", False, "Only offers limited to this SKU.", "SKU-PHONE-001", "query"),
+                    _p("offerCode", "str", False, "Exact offer code.", "SAVE10", "query"),
+                    _p("asOf", "str", False, "ISO-8601 time at which the offer must be valid.", "2026-06-01T00:00:00Z", "query"),
+                    P_PAGE,
+                    P_SIZE,
+                ),
+                "List promotional offers, newest first.",
                 "read",
                 True,
             ),
@@ -660,7 +673,7 @@ APPS: list[AppSpec] = [
         title="media-dam-service",
         summary="Digital asset metadata lookup and health checks",
         tools=(
-            ToolSpec("health", "GET", "/actuator/health", (), "Check media DAM service health status.", "read", True),
+            ToolSpec("health", "GET", "/healthz", (), "Check the API gateway; media DAM has no public endpoint of its own to probe.", "read", True),
             ToolSpec(
                 "get_media_asset",
                 "GET",
@@ -677,7 +690,7 @@ APPS: list[AppSpec] = [
         title="bulk-catalog-import-service",
         summary="Bulk catalog CSV import job inspection and health checks",
         tools=(
-            ToolSpec("health", "GET", "/actuator/health", (), "Check bulk catalog import service health status.", "read", True),
+            ToolSpec("health", "GET", "/healthz", (), "Check the API gateway; bulk catalog import has no public endpoint of its own to probe.", "read", True),
             ToolSpec(
                 "get_import_job",
                 "GET",
@@ -694,7 +707,7 @@ APPS: list[AppSpec] = [
         title="catalog-sync-publisher",
         summary="Transactional outbox catalog sync publisher",
         tools=(
-            ToolSpec("health", "GET", "/actuator/health", (), "Check catalog sync publisher health status.", "read", True),
+            ToolSpec("health", "GET", "/healthz", (), "Check the API gateway; catalog sync publisher has no public endpoint of its own to probe.", "read", True),
         ),
     ),
     AppSpec(
@@ -718,7 +731,7 @@ APPS: list[AppSpec] = [
                 (
                     _p("cartId", "str", True, "Cart identifier.", "cart-1001", "path"),
                     P_SKU_BODY,
-                    _p("qty", "int", False, "Item quantity to add (1..99).", 1, "body"),
+                    _p("qty", "int", True, "Quantity to add (1..99).", 1, "body"),
                 ),
                 "Add a SKU line to a shopping cart (pricing is resolved server-side).",
                 "write",
@@ -731,7 +744,7 @@ APPS: list[AppSpec] = [
                 (
                     _p("cartId", "str", True, "Cart identifier.", "cart-1001", "path"),
                     _p("sku", "str", True, "SKU code to update.", "SKU-PHONE-001", "path"),
-                    _p("qty", "int", False, "Updated quantity (1..99).", 2, "body"),
+                    _p("qty", "int", True, "New quantity, 0 to 99; 0 removes the line.", 2, "body"),
                 ),
                 "Update the quantity of an existing cart line item.",
                 "write",
@@ -764,7 +777,7 @@ APPS: list[AppSpec] = [
                     _p("cartId", "str", True, "Shopping cart identifier.", "cart-1001", "body"),
                     P_PINCODE_BODY,
                     _p("paymentMode", "str", True, "Payment mode (UPI, CARD, NETBANKING, COD).", "UPI", "body"),
-                    _p("gstin", "str", False, "Optional buyer B2B 15-character GSTIN.", "27AAPFU0939F1Z5", "body"),
+                    _p("gstin", "str", False, "Optional buyer B2B 15-character GSTIN.", "27ABCDE1234F1Z0", "body"),
                 ),
                 "Create a checkout intent after validating pincode and COD rules against cart totals.",
                 "write",
@@ -796,8 +809,10 @@ APPS: list[AppSpec] = [
                     _p("paymentMode", "str", True, "Payment mode (UPI, CARD, NETBANKING, COD).", "UPI", "body"),
                     _p("lines", "list_dict", False, "Optional explicit line items [{sku, qty}].", [{"sku": "SKU-PHONE-001", "qty": 1}], "body"),
                     _p("checkoutId", "str", False, "Optional checkout intent ID.", "00000000-0000-0000-0000-000000000001", "body"),
+                    _p("addressLine", "str", False, "Delivery address, at most 512 characters.", "12 MG Road, Bengaluru", "body"),
+                    _p("buyerGstin", "str", False, "Buyer GSTIN for a B2B tax invoice.", None, "body"),
                 ),
-                "Place an order through the checkout saga (dangerous; server computes prices/taxes and requires approval).",
+                "Place an order through the checkout saga (the suite sets prices and taxes; requires approval).",
                 "danger",
                 True,
             ),
@@ -806,7 +821,7 @@ APPS: list[AppSpec] = [
                 "GET",
                 "/api/v1/orders",
                 (
-                    _p("customer", "str", False, "Filter scope ('me' for caller orders).", "me", "query"),
+                    _p("customer", "str", False, "'me' for the caller's own orders; 'all' for the whole tenant (OMS_ADMIN only).", "me", "query"),
                     P_PAGE,
                     P_SIZE,
                 ),
@@ -828,7 +843,7 @@ APPS: list[AppSpec] = [
                 "POST",
                 "/api/v1/orders/{id}/dispatch",
                 (P_ID_PATH,),
-                "Dispatch a confirmed order, committing ATP stock and capturing payment (dangerous; requires approval).",
+                "Dispatch an order: takes the stock out, captures the authorised payment and issues the invoice (requires approval).",
                 "danger",
                 True,
             ),
@@ -840,10 +855,19 @@ APPS: list[AppSpec] = [
                     P_ID_PATH,
                     _p("reason", "str", False, "Optional cancellation reason.", "Customer cancelled before dispatch", "body"),
                 ),
-                "Cancel an un-dispatched order and compensate stock, payment, and WMS wave (dangerous; requires approval).",
+                "Cancel an un-dispatched order and compensate stock, payment, and WMS wave (requires approval).",
                 "danger",
                 True,
                 custom_body="body = {'reason': reason} if reason is not None else None",
+            ),
+            ToolSpec(
+                "get_order_saga",
+                "GET",
+                "/api/v1/orders/{id}/saga",
+                (P_ID_PATH,),
+                "Show each checkout step of an order and where it failed (OMS_ADMIN).",
+                "read",
+                True,
             ),
             ToolSpec(
                 "suggest_recommendations",
@@ -893,10 +917,11 @@ APPS: list[AppSpec] = [
                 (
                     P_SKU_BODY,
                     _p("orderId", "str", False, "Order UUID associated with the reservation.", "00000000-0000-0000-0000-000000000001", "body"),
-                    _p("qty", "int", False, "Quantity to reserve (1..99).", 1, "body"),
-                    _p("warehouse", "str", False, "Warehouse code (e.g. DEL-FC-01).", "DEL-FC-01", "body"),
+                    _p("qty", "int", True, "Quantity to reserve (1..99).", 1, "body"),
+                    _p("warehouse", "str", False, "Warehouse code.", "NDC-HR", "body"),
+                    _p("holdMinutes", "int", False, "How long to hold the stock; default 15 minutes.", 15, "body"),
                 ),
-                "Reserve available-to-promise inventory for an order with a 15-minute TTL.",
+                "Reserve stock directly. Not needed before place_order, which reserves its own stock.",
                 "write",
                 False,
             ),
@@ -905,7 +930,8 @@ APPS: list[AppSpec] = [
                 "POST",
                 "/api/v1/inventory/unlock",
                 (
-                    _p("payload", "dict", True, "Unlock request containing reservationId or orderId/sku.", {"reservationId": "00000000-0000-0000-0000-000000000001"}, "raw_body"),
+                    _p("reservationId", "str", False, "Reservation to release.", "00000000-0000-0000-0000-000000000001", "body"),
+                    _p("orderId", "str", False, "Release everything this order still holds.", None, "body"),
                 ),
                 "Release an existing inventory reservation back to available stock.",
                 "write",
@@ -916,10 +942,11 @@ APPS: list[AppSpec] = [
                 "POST",
                 "/api/v1/inventory/commit",
                 (
-                    _p("payload", "dict", True, "Commit request containing orderId or reservationId.", {"orderId": "00000000-0000-0000-0000-000000000001"}, "raw_body"),
+                    _p("orderId", "str", False, "Commit every reservation of this order.", "00000000-0000-0000-0000-000000000001", "body"),
+                    _p("reservationId", "str", False, "Commit one reservation.", None, "body"),
                 ),
-                "Permanently deduct reserved inventory on order dispatch.",
-                "write",
+                "Take reserved stock out for good. dispatch_order does this itself.",
+                "danger",
                 True,
             ),
             ToolSpec(
@@ -928,9 +955,9 @@ APPS: list[AppSpec] = [
                 "/api/v1/inventory/stock/{sku}",
                 (
                     _p("sku", "str", True, "Catalog SKU code.", "SKU-PHONE-001", "path"),
-                    _p("warehouse", "str", False, "Optional warehouse filter.", "DEL-FC-01", "query"),
+                    _p("warehouse", "str", False, "Warehouse code; default is the main warehouse.", "NDC-HR", "query"),
                 ),
-                "Check available, reserved, and total on-hand stock for a SKU.",
+                "Check how many units of a SKU can still be promised.",
                 "read",
                 True,
             ),
@@ -945,10 +972,25 @@ APPS: list[AppSpec] = [
                 "create_wave",
                 "POST",
                 "/api/v1/wms/waves",
-                (_p("payload", "dict", True, "Wave creation JSON with orderId, warehouse, and items.", {"orderId": "00000000-0000-0000-0000-000000000001"}, "raw_body"),),
-                "Release a new warehouse pick wave for a confirmed order.",
+                (
+                    _p("orderId", "str", True, "Order UUID the wave ships.", "00000000-0000-0000-0000-000000000001", "body"),
+                    _p("lines", "list_dict", True, "Pick lines as {sku, bin, qty}.", [{"sku": "SKU-PHONE-001", "bin": "A-01", "qty": 1}], "body"),
+                    _p("warehouse", "str", False, "Warehouse code.", "NDC-HR", "body"),
+                    _p("originPincode", "str", False, "Warehouse pincode.", "122001", "body"),
+                    _p("destinationPincode", "str", False, "Delivery pincode.", "560001", "body"),
+                ),
+                "Release a warehouse pick wave. place_order already creates one for its order.",
                 "write",
                 False,
+            ),
+            ToolSpec(
+                "list_waves_for_order",
+                "GET",
+                "/api/v1/wms/waves",
+                (_p("orderId", "str", True, "Order UUID.", "00000000-0000-0000-0000-000000000001", "query"),),
+                "List the pick waves of an order and their status.",
+                "read",
+                True,
             ),
             ToolSpec(
                 "pick_wave",
@@ -974,9 +1016,12 @@ APPS: list[AppSpec] = [
                 "/api/v1/wms/waves/{waveId}/ship",
                 (
                     _p("waveId", "str", True, "WMS wave UUID.", "00000000-0000-0000-0000-000000000001", "path"),
-                    _p("awb", "str", False, "Optional carrier AWB tracking number.", "LAB-123456", "query"),
+                    _p("carrier", "str", False, "Carrier code.", "LAB", "body"),
+                    _p("awb", "str", False, "AWB number from create_waybill.", "LAB-123456", "body"),
+                    _p("originPincode", "str", False, "Warehouse pincode.", "122001", "body"),
+                    _p("destinationPincode", "str", False, "Delivery pincode.", "560001", "body"),
                 ),
-                "Mark a packed WMS wave as SHIPPED and emit oms.wms-wave-shipped.",
+                "Mark a packed WMS wave as SHIPPED. Payment capture starts from create_waybill or dispatch_order, not from here.",
                 "write",
                 True,
             ),
@@ -996,13 +1041,83 @@ APPS: list[AppSpec] = [
         title="ondc-seller-gateway",
         summary="ONDC Beckn seller protocol endpoints",
         tools=(
-            ToolSpec("beckn_search", "POST", "/ondc/search", (_p("payload", "dict", True, "Signed Beckn search request payload.", {"context": {}, "message": {}}, "raw_body"),), "Process an ONDC Beckn search request and trigger async on_search.", "write", False),
-            ToolSpec("beckn_select", "POST", "/ondc/select", (_p("payload", "dict", True, "Signed Beckn select request payload.", {"context": {}, "message": {}}, "raw_body"),), "Process an ONDC Beckn select quote request.", "write", False),
-            ToolSpec("beckn_init", "POST", "/ondc/init", (_p("payload", "dict", True, "Signed Beckn init request payload.", {"context": {}, "message": {}}, "raw_body"),), "Initialize an ONDC order settlement draft via Beckn init.", "write", False),
-            ToolSpec("beckn_confirm", "POST", "/ondc/confirm", (_p("payload", "dict", True, "Signed Beckn confirm request payload.", {"context": {}, "message": {}}, "raw_body"),), "Confirm and create a live ONDC commerce order (dangerous; requires approval).", "danger", True),
-            ToolSpec("beckn_status", "POST", "/ondc/status", (_p("payload", "dict", True, "Signed Beckn status request payload.", {"context": {}, "message": {}}, "raw_body"),), "Request live ONDC order status via Beckn status.", "write", True),
-            ToolSpec("beckn_track", "POST", "/ondc/track", (_p("payload", "dict", True, "Signed Beckn track request payload.", {"context": {}, "message": {}}, "raw_body"),), "Request ONDC shipment tracking details via Beckn track.", "write", True),
-            ToolSpec("beckn_cancel", "POST", "/ondc/cancel", (_p("payload", "dict", True, "Signed Beckn cancel request payload.", {"context": {}, "message": {}}, "raw_body"),), "Cancel a confirmed ONDC order via Beckn cancel (dangerous; requires approval).", "danger", True),
+            ToolSpec(
+                "beckn_search",
+                "POST",
+                "/ondc/search",
+                (_p("payload", "dict", True, "Beckn request with context (bap_id, bap_uri, bpp_id, transaction_id, ...) and message.", {"context": {"domain": "ONDC:RET10", "action": "search"}, "message": {}}, "local"),),
+                "Send a signed Beckn search; the catalogue arrives at bap_uri as on_search.",
+                "write",
+                False,
+                custom_body="body = payload",
+                extra_call="beckn_signed=True",
+            ),
+            ToolSpec(
+                "beckn_select",
+                "POST",
+                "/ondc/select",
+                (_p("payload", "dict", True, "Beckn request with context (bap_id, bap_uri, bpp_id, transaction_id, ...) and message.", {"context": {"domain": "ONDC:RET10", "action": "select"}, "message": {}}, "local"),),
+                "Ask for a quote for the given items; the answer arrives as on_select.",
+                "write",
+                False,
+                custom_body="body = payload",
+                extra_call="beckn_signed=True",
+            ),
+            ToolSpec(
+                "beckn_init",
+                "POST",
+                "/ondc/init",
+                (_p("payload", "dict", True, "Beckn request with context (bap_id, bap_uri, bpp_id, transaction_id, ...) and message.", {"context": {"domain": "ONDC:RET10", "action": "init"}, "message": {}}, "local"),),
+                "Ask for a final quote with delivery details; the answer arrives as on_init.",
+                "write",
+                False,
+                custom_body="body = payload",
+                extra_call="beckn_signed=True",
+            ),
+            ToolSpec(
+                "beckn_confirm",
+                "POST",
+                "/ondc/confirm",
+                (_p("payload", "dict", True, "Beckn request with context (bap_id, bap_uri, bpp_id, transaction_id, ...) and message.", {"context": {"domain": "ONDC:RET10", "action": "confirm"}, "message": {}}, "local"),),
+                "Place a real order for an ONDC buyer, cash on delivery only (requires approval).",
+                "danger",
+                True,
+                custom_body="body = payload",
+                extra_call="beckn_signed=True",
+            ),
+            ToolSpec(
+                "beckn_status",
+                "POST",
+                "/ondc/status",
+                (_p("payload", "dict", True, "Beckn request with context (bap_id, bap_uri, bpp_id, transaction_id, ...) and message.", {"context": {"domain": "ONDC:RET10", "action": "status"}, "message": {}}, "local"),),
+                "Ask for the state of an ONDC order; the answer arrives as on_status.",
+                "write",
+                True,
+                custom_body="body = payload",
+                extra_call="beckn_signed=True",
+            ),
+            ToolSpec(
+                "beckn_track",
+                "POST",
+                "/ondc/track",
+                (_p("payload", "dict", True, "Beckn request with context (bap_id, bap_uri, bpp_id, transaction_id, ...) and message.", {"context": {"domain": "ONDC:RET10", "action": "track"}, "message": {}}, "local"),),
+                "Ask for the courier tracking of an ONDC order; the answer arrives as on_track.",
+                "write",
+                True,
+                custom_body="body = payload",
+                extra_call="beckn_signed=True",
+            ),
+            ToolSpec(
+                "beckn_cancel",
+                "POST",
+                "/ondc/cancel",
+                (_p("payload", "dict", True, "Beckn request with context (bap_id, bap_uri, bpp_id, transaction_id, ...) and message.", {"context": {"domain": "ONDC:RET10", "action": "cancel"}, "message": {}}, "local"),),
+                "Cancel an ONDC order that has not been dispatched (requires approval).",
+                "danger",
+                True,
+                custom_body="body = payload",
+                extra_call="beckn_signed=True",
+            ),
         ),
     ),
     AppSpec(
@@ -1041,8 +1156,17 @@ APPS: list[AppSpec] = [
                     _p("collectableInr", "money", False, "COD collectable INR amount.", "0.00", "body"),
                     _p("cod", "bool", False, "Cash-on-Delivery flag.", False, "body"),
                 ),
-                "Generate an AWB waybill, shipping label PDF, and emit shipment-created (dangerous; requires approval).",
+                "Generate an AWB waybill, shipping label PDF, and emit shipment-created (requires approval).",
                 "danger",
+                True,
+            ),
+            ToolSpec(
+                "get_order_shipment",
+                "GET",
+                "/api/v1/logistics/orders/{orderId}/shipment",
+                (_p("orderId", "str", True, "Order UUID.", "00000000-0000-0000-0000-000000000001", "path"),),
+                "Fetch the shipment of an order with its tracking events.",
+                "read",
                 True,
             ),
             ToolSpec(
@@ -1081,7 +1205,7 @@ APPS: list[AppSpec] = [
                 "POST",
                 "/api/v1/bopis/reservations/{id}/ready",
                 (P_ID_PATH,),
-                "Mark a BOPIS reservation as READY_FOR_PICKUP with a 3-day expiry window.",
+                "Mark a store pickup reservation as READY.",
                 "write",
                 True,
             ),
@@ -1091,7 +1215,7 @@ APPS: list[AppSpec] = [
                 "/api/v1/bopis/reservations/{id}/collect",
                 (
                     P_ID_PATH,
-                    _p("code", "str", True, "6-digit customer pickup verification code.", "123456", "query"),
+                    _p("code", "str", True, "6-digit pickup code the customer shows.", "123456", "body"),
                 ),
                 "Verify the customer pickup code and complete BOPIS order collection.",
                 "write",
@@ -1110,10 +1234,10 @@ APPS: list[AppSpec] = [
                 "/api/v1/ndr/{awb}/action",
                 (
                     _p("awb", "str", True, "Shipment Air Waybill.", "LAB-123456", "path"),
-                    _p("action", "str", True, "NDR resolution enum: REATTEMPT, RESCHEDULE, ADDRESS_UPDATED, RTO.", "REATTEMPT", "query"),
+                    _p("action", "str", True, "REATTEMPT, CHANGE_ADDRESS, CHANGE_PHONE or RTO (RTO needs OMS_ADMIN and a reason).", "REATTEMPT", "query"),
                     _p("reason", "str", False, "Reason note (required for RTO).", "Customer unreachable", "query"),
                 ),
-                "Record an NDR resolution such as REATTEMPT or RTO (dangerous; requires approval).",
+                "Record an NDR resolution such as REATTEMPT or RTO (requires approval).",
                 "danger",
                 False,
             ),
@@ -1124,14 +1248,12 @@ APPS: list[AppSpec] = [
                 (
                     _p("orderId", "str", True, "Delivered order UUID.", "00000000-0000-0000-0000-000000000001", "body"),
                     _p("sku", "str", True, "Returned SKU.", "SKU-PHONE-001", "body"),
-                    _p("deliveredAt", "str", True, "ISO-8601 delivery timestamp for return window validation.", "2026-04-01T12:00:00Z", "body"),
                     _p("reason", "str", True, "Return reason description.", "Defective screen", "body"),
-                    _p("refundAmountInr", "money", True, "Requested refund amount in INR decimal string.", "1999.00", "body"),
+                    _p("refundAmountInr", "money", False, "Staff only: agree a smaller refund. The suite works out the amount that was paid.", None, "body"),
                     _p("qty", "int", False, "Quantity returned.", 1, "body"),
                     _p("imei", "str", False, "Optional 15-digit device IMEI.", "356938035643809", "body"),
-                    _p("customerId", "str", False, "Optional customer identifier.", "00000000-0000-0000-0000-000000000001", "body"),
                 ),
-                "Initiate a customer Return RMA request within the allowed return window.",
+                "Ask to return a delivered order line. Delivery date and refund come from the order, not from this call.",
                 "write",
                 False,
             ),
@@ -1141,10 +1263,10 @@ APPS: list[AppSpec] = [
                 "/api/v1/ndr/returns/{id}/status",
                 (
                     P_ID_PATH,
-                    _p("status", "str", True, "Target ReturnStatus (PICKED_UP, QC_PASSED, QC_FAILED, REFUNDED).", "QC_PASSED", "body"),
+                    _p("status", "str", True, "APPROVED, REJECTED, PICKUP_SCHEDULED, RECEIVED, QC_PASSED, QC_FAILED or REFUNDED.", "QC_PASSED", "body"),
                     _p("qcNotes", "str", False, "Warehouse QC inspection notes.", "Verified intact", "body"),
                 ),
-                "Advance Return RMA status; QC_PASSED triggers payment refund and ATP restock (dangerous; requires approval).",
+                "Advance Return RMA status; QC_PASSED triggers payment refund and ATP restock (requires approval).",
                 "danger",
                 False,
             ),
@@ -1155,7 +1277,7 @@ APPS: list[AppSpec] = [
         title="catalog-consumer-service",
         summary="OMS local catalog SKU replica health checks",
         tools=(
-            ToolSpec("health", "GET", "/actuator/health", (), "Check catalog consumer replica service health.", "read", True),
+            ToolSpec("health", "GET", "/healthz", (), "Check the API gateway; catalog consumer replica has no public endpoint of its own to probe.", "read", True),
         ),
     ),
     AppSpec(
@@ -1221,8 +1343,10 @@ APPS: list[AppSpec] = [
                 "compute_tcs_194o",
                 "POST",
                 "/api/v1/tcs/194o",
-                (_p("payload", "dict", True, "JSON body with grossAmount or taxableAmount decimal string.", {"grossAmount": "10000.00"}, "raw_body"),),
-                "Deprecated alias for Section 194-O withholding tax calculation.",
+                (
+                    _p("gmv", "money", True, "Gross sales value of the seller in INR.", "10000.00", "body"),
+                ),
+                "Deprecated alias of compute_tds_194o.",
                 "read",
                 True,
             ),
@@ -1230,8 +1354,10 @@ APPS: list[AppSpec] = [
                 "compute_tds_194o",
                 "POST",
                 "/api/v1/tds/194o",
-                (_p("payload", "dict", True, "JSON body with grossAmount and sellerPanPresent.", {"grossAmount": "10000.00"}, "raw_body"),),
-                "Calculate Section 194-O TDS withholding (0.1% / 5% without PAN).",
+                (
+                    _p("gmv", "money", True, "Gross sales value of the seller in INR.", "10000.00", "body"),
+                ),
+                "Calculate income-tax TDS under section 194-O at the configured rate.",
                 "read",
                 True,
             ),
@@ -1239,8 +1365,12 @@ APPS: list[AppSpec] = [
                 "compute_gst_tcs_section52",
                 "POST",
                 "/api/v1/tcs/gst-section52",
-                (_p("payload", "dict", True, "JSON body with netTaxableSupplies and origin/dest state.", {"netTaxableSupplies": "10000.00"}, "raw_body"),),
-                "Calculate GST Section 52 e-commerce operator TCS (0.5% CGST+SGST / IGST).",
+                (
+                    _p("netTaxableValue", "money", True, "Net taxable supplies in INR.", "10000.00", "body"),
+                    _p("originState", "str", False, "2-letter seller state code.", "HR", "body"),
+                    _p("destState", "str", False, "2-letter buyer state code.", "MH", "body"),
+                ),
+                "Calculate GST TCS under section 52 at the configured rate, split CGST/SGST or IGST.",
                 "read",
                 True,
             ),
@@ -1323,6 +1453,20 @@ APPS: list[AppSpec] = [
                 True,
             ),
             ToolSpec(
+                "list_payments",
+                "GET",
+                "/api/v1/payments",
+                (
+                    _p("orderId", "str", False, "Only payments of this order.", "00000000-0000-0000-0000-000000000001", "query"),
+                    _p("status", "str", False, "CREATED, PENDING, AUTHORIZED, CAPTURED, FAILED, CANCELLED, REFUNDED or PARTIALLY_REFUNDED.", "CAPTURED", "query"),
+                    P_PAGE,
+                    P_SIZE,
+                ),
+                "List payments with captured and refunded amounts (BILLING_ADMIN).",
+                "read",
+                True,
+            ),
+            ToolSpec(
                 "authorize_payment",
                 "POST",
                 "/api/v1/payments/authorize",
@@ -1330,9 +1474,10 @@ APPS: list[AppSpec] = [
                     _p("orderId", "str", True, "Order UUID.", "00000000-0000-0000-0000-000000000001", "body"),
                     _p("amount", "money", True, "Authorization amount in INR decimal string.", "1999.00", "body"),
                     _p("mode", "str", False, "Payment mode (UPI, CARD, NETBANKING).", "UPI", "body"),
+                    _p("customerId", "str", False, "Buyer the payment belongs to.", None, "body"),
                 ),
-                "Authorize a payment hold against an order.",
-                "write",
+                "Hold an amount on the buyer's payment method (SERVICE role; place_order does this itself).",
+                "danger",
                 True,
             ),
             ToolSpec(
@@ -1343,7 +1488,7 @@ APPS: list[AppSpec] = [
                     P_ID_PATH,
                     _p("amount", "money", False, "Optional capture INR amount (defaults to authorized total).", "1999.00", "body"),
                 ),
-                "Capture funds on an authorized payment transaction (dangerous; requires approval).",
+                "Capture funds on an authorized payment transaction (requires approval).",
                 "danger",
                 True,
             ),
@@ -1352,7 +1497,7 @@ APPS: list[AppSpec] = [
                 "POST",
                 "/api/v1/payments/{id}/void",
                 (P_ID_PATH,),
-                "Void an authorized un-captured payment (dangerous; requires approval).",
+                "Void an authorized un-captured payment (requires approval).",
                 "danger",
                 True,
             ),
@@ -1365,7 +1510,7 @@ APPS: list[AppSpec] = [
                     _p("amount", "money", True, "Refund INR decimal amount (required).", "1999.00", "body"),
                     _p("reason", "str", False, "Refund reason note.", "Order returned", "body"),
                 ),
-                "Issue a full or partial refund on a captured payment (dangerous; requires approval).",
+                "Issue a full or partial refund on a captured payment (requires approval).",
                 "danger",
                 False,
             ),
@@ -1374,7 +1519,7 @@ APPS: list[AppSpec] = [
                 "POST",
                 "/api/v1/payments/{txnId}/simulate-success",
                 (_p("txnId", "str", True, "Payment transaction ID or reference.", "00000000-0000-0000-0000-000000000001", "path"),),
-                "Simulate payment capture in lab mode only (dangerous; available only when ECS_MCP_LAB=1).",
+                "Simulate payment capture in lab mode only (only with ECS_MCP_LAB=1; requires approval).",
                 "danger",
                 True,
                 lab_only=True,
@@ -1386,7 +1531,7 @@ APPS: list[AppSpec] = [
         title="payment-gateway-plugins",
         summary="Payment gateway provider adapter worker health checks",
         tools=(
-            ToolSpec("health", "GET", "/actuator/health", (), "Check payment gateway plugins worker health status.", "read", True),
+            ToolSpec("health", "GET", "/healthz", (), "Check the API gateway; payment gateway plugins has no public endpoint of its own to probe.", "read", True),
         ),
     ),
     AppSpec(
@@ -1403,9 +1548,9 @@ APPS: list[AppSpec] = [
                     _p("carrierAmount", "money", True, "COD amount reported collected by courier in INR.", "2499.00", "body"),
                     _p("bankAmount", "money", True, "Bank settlement amount in INR.", "2499.00", "body"),
                 ),
-                "Reconcile courier-collected COD cash against bank settlement.",
-                "read",
-                True,
+                "Compare the cash a courier collected with the bank credit, and store the result.",
+                "write",
+                False,
             ),
             ToolSpec(
                 "list_unmatched_cod",
@@ -1427,10 +1572,16 @@ APPS: list[AppSpec] = [
                 "ingest_webhook",
                 "POST",
                 "/api/v1/payments/webhooks/{provider}",
-                (_p("provider", "str", True, "Payment provider identifier (razorpay, phonepe).", "razorpay", "path"),),
-                "Forward a signed provider webhook callback to reconciliation.",
-                "write",
+                (
+                    _p("provider", "str", True, "razorpay or phonepe.", "razorpay", "path"),
+                    _p("rawBody", "str", True, "The callback body exactly as the provider sent it; the signature covers every byte.", '{"event":"payment.captured"}', "local"),
+                    _p("signature", "str", True, "Value of X-Razorpay-Signature or X-VERIFY.", "3f1c...", "local"),
+                ),
+                "Deliver a provider callback again, for example one that was missed. The suite checks the signature.",
+                "danger",
                 True,
+                custom_body="header = 'X-VERIFY' if provider.lower() == 'phonepe' else 'X-Razorpay-Signature'",
+                extra_call="content=rawBody, headers={header: signature}",
             ),
         ),
     ),
@@ -1446,17 +1597,28 @@ APPS: list[AppSpec] = [
                 (
                     _p("orderId", "str", True, "Order UUID.", "00000000-0000-0000-0000-000000000001", "body"),
                     _p("orderNumber", "str", False, "Human order number.", "ECS-2026-0001", "body"),
-                    _p("sellerGstin", "str", False, "15-char seller GSTIN.", "27AAPFU0939F1Z5", "body"),
+                    _p("sellerGstin", "str", False, "15-char seller GSTIN.", "27ABCDE1234F1Z0", "body"),
                     _p("buyerGstin", "str", False, "Optional 15-char buyer B2B GSTIN.", None, "body"),
                     _p("placeOfSupply", "str", False, "2-letter state code of supply.", "MH", "body"),
                     _p("taxable", "money", False, "Total taxable INR amount for single-line invoice.", "1000.00", "body"),
                     _p("slab", "int", False, "GST slab percentage.", 18, "body"),
                     _p("originState", "str", False, "Seller 2-letter state code.", "HR", "body"),
                     _p("destState", "str", False, "Buyer 2-letter state code.", "MH", "body"),
-                    _p("lines", "list_dict", False, "Optional itemized invoice lines.", None, "body"),
+                    _p("hsn", "str", False, "HSN code for a single-line invoice.", "8517", "body"),
+                    _p("lines", "list_dict", False, "Lines as {sku, hsn, qty, unitGross, slab}.", None, "body"),
+                    _p("customerId", "str", False, "Buyer who may read the invoice.", None, "body"),
                 ),
-                "Issue an immutable sequential GST tax invoice for an order.",
-                "write",
+                "Issue the GST invoice of an order (SERVICE role; dispatch_order does this itself).",
+                "danger",
+                True,
+            ),
+            ToolSpec(
+                "list_invoices",
+                "GET",
+                "/api/v1/invoices",
+                (P_PAGE, P_SIZE),
+                "List issued GST invoices, newest first (BILLING_ADMIN).",
+                "read",
                 True,
             ),
             ToolSpec(
@@ -1473,7 +1635,7 @@ APPS: list[AppSpec] = [
                 "GET",
                 "/api/v1/invoices/{id}/pdf",
                 (P_ID_PATH,),
-                "Fetch the rendered PDF document metadata for an issued GST invoice.",
+                "Check that the PDF of an invoice can be produced; returns its type and size, not the file.",
                 "read",
                 True,
             ),
@@ -1482,14 +1644,20 @@ APPS: list[AppSpec] = [
     AppSpec(
         module="general_ledger_service",
         title="general-ledger-service",
-        summary="GAAP double-entry ledger journal posting and trial balance",
+        summary="Double-entry journals and trial balance",
         tools=(
             ToolSpec(
                 "post_journal",
                 "POST",
                 "/api/v1/ledger/journals",
-                (_p("payload", "dict", True, "Balanced double-entry journal JSON (refType, refId, entries).", {"refType": "INVOICE", "refId": "INV-1", "entries": []}, "raw_body"),),
-                "Post a balanced double-entry accounting journal (dangerous; requires approval).",
+                (
+                    _p("entries", "list_dict", True, "Lines as {account, dc, amount}; dc is D or C, and debits must equal credits.", [{"account": "BANK", "dc": "D", "amount": "100.00"}, {"account": "GATEWAY_CLEARING", "dc": "C", "amount": "100.00"}], "body"),
+                    _p("refType", "str", False, "Kind of source document.", "MANUAL", "body"),
+                    _p("refId", "str", False, "Source document id.", "ADJ-1", "body"),
+                    _p("narration", "str", False, "Why the entry is made.", "Gateway settlement", "body"),
+                    _p("journalDate", "str", False, "Date as YYYY-MM-DD; default today.", "2026-04-30", "body"),
+                ),
+                "Post a balanced double-entry accounting journal (requires approval).",
                 "danger",
                 True,
             ),
@@ -1521,9 +1689,9 @@ APPS: list[AppSpec] = [
     AppSpec(
         module="dunning_service",
         title="dunning-service",
-        summary="Invoice overdue dunning retry schedule",
+        summary="Retry schedule for failed subscription payments",
         tools=(
-            ToolSpec("dunning_schedule", "GET", "/api/v1/dunning/schedule", (), "Fetch configured dunning retry intervals and channels.", "read", True),
+            ToolSpec("dunning_schedule", "GET", "/api/v1/dunning/schedule", (), "Show when a failed subscription payment is retried.", "read", True),
         ),
     ),
     AppSpec(
@@ -1559,11 +1727,11 @@ APPS: list[AppSpec] = [
                 (
                     _p("mobile", "str", True, "Customer UUID or 10-digit mobile identifier.", "9000000001", "path"),
                     _p("pan", "str", False, "10-character Indian PAN.", "ABCDE1234F", "body"),
-                    _p("gstin", "str", False, "15-character Indian GSTIN matching PAN.", "27ABCDE1234F1Z5", "body"),
+                    _p("gstin", "str", False, "15-character Indian GSTIN matching PAN.", "27ABCDE1234F1Z0", "body"),
                     _p("name", "str", False, "Customer full name.", "Asha Rao", "body"),
                     _p("email", "str", False, "Customer email address.", "asha@example.com", "body"),
                 ),
-                "Update customer KYC profile including PAN and GSTIN (dangerous; requires approval).",
+                "Update customer KYC profile including PAN and GSTIN (requires approval).",
                 "danger",
                 True,
             ),
@@ -1575,7 +1743,7 @@ APPS: list[AppSpec] = [
                     _p("customer_id", "str", False, "Preferred customer UUID identifier.", "00000000-0000-0000-0000-000000000001", "path"),
                     _p("mobile", "str", False, "Deprecated alias for customer_id (10-digit mobile).", "9000000001", "path"),
                 ),
-                "Fetch masked customer 360 profile by customer_id (or deprecated mobile alias).",
+                "Fetch the masked profile of a customer. Prefer customer_id; mobile is deprecated because it ends up in access logs.",
                 "read",
                 True,
                 openapi_param_aliases=(("customer_id", "mobile"),),
@@ -1604,9 +1772,9 @@ APPS: list[AppSpec] = [
                     _p("reveal", "bool", False, "Reveal unmasked PAN/GSTIN (CRM_ADMIN with audit reason).", False, "query"),
                     P_REASON_QUERY,
                 ),
-                "List customer tax identifiers (masked unless CRM_ADMIN passes reveal=true and reason).",
-                "read",
-                True,
+                "Show masked tax ids, or with reveal=true and a reason the full ones (CRM_ADMIN; written to the audit trail).",
+                "danger",
+                False,
             ),
         ),
     ),
@@ -1624,7 +1792,7 @@ APPS: list[AppSpec] = [
                     _p("mobile", "str", False, "Optional buyer 10-digit mobile.", "9000000001", "body"),
                     _p("channel", "str", False, "Dispatch channel (WHATSAPP, SMS).", "WHATSAPP", "body"),
                 ),
-                "Create a hashed single-use payment link for an assisted sale (dangerous; requires approval).",
+                "Create a hashed single-use payment link for an assisted sale (requires approval).",
                 "danger",
                 False,
             ),
@@ -1633,9 +1801,9 @@ APPS: list[AppSpec] = [
                 "GET",
                 "/api/v1/assisted-sales/paylinks/{token}",
                 (_p("token", "str", True, "Single-use paylink token.", "tok-sample-1", "path"),),
-                "Redeem and inspect a single-use paylink summary and BharatQR payload.",
-                "read",
-                True,
+                "Open a payment link. This uses it up: the customer can no longer open it afterwards.",
+                "danger",
+                False,
             ),
         ),
     ),
@@ -1658,10 +1826,10 @@ APPS: list[AppSpec] = [
                 "POST",
                 "/api/v1/accounts",
                 (
-                    _p("name", "str", True, "B2B legal entity name.", "Acme Retail Pvt Ltd", "body"),
+                    _p("name", "str", True, "B2B legal entity name.", "Example Retail", "body"),
                     _p("parentId", "str", False, "Optional parent B2B account UUID.", None, "body"),
-                    _p("gstin", "str", False, "Optional 15-character GSTIN.", "27AAPFU0939F1Z5", "body"),
-                    _p("accountTier", "str", False, "Account tier (STANDARD, SILVER, GOLD, ENTERPRISE).", "GOLD", "body"),
+                    _p("gstin", "str", False, "Optional 15-character GSTIN.", "27ABCDE1234F1Z0", "body"),
+                    _p("accountTier", "str", False, "Account tier, for example STANDARD or GOLD.", "GOLD", "body"),
                     _p("creditLimitInr", "money", False, "Approved credit limit in INR decimal string.", "500000.00", "body"),
                 ),
                 "Create a B2B organization node in the account hierarchy.",
@@ -1695,7 +1863,13 @@ APPS: list[AppSpec] = [
                 "create_ticket",
                 "POST",
                 "/api/v1/tickets",
-                (_p("payload", "dict", True, "Ticket JSON with customerId, subject, description, category.", {"subject": "Order delayed", "category": "DELIVERY"}, "raw_body"),),
+                (
+                    _p("subject", "str", True, "Short summary.", "Order delayed", "body"),
+                    _p("description", "str", False, "What happened.", "Expected on Monday", "body"),
+                    _p("orderId", "str", False, "Order UUID; its value helps to set the priority.", "00000000-0000-0000-0000-000000000001", "body"),
+                    _p("customerId", "str", False, "Staff only: the customer the ticket is for.", None, "body"),
+                    _p("priority", "str", False, "Suggested priority; the suite decides.", "P2", "body"),
+                ),
                 "Open a customer support ticket with automatic SLA deadline calculation.",
                 "write",
                 False,
@@ -1726,7 +1900,7 @@ APPS: list[AppSpec] = [
                 "/api/v1/tickets/{id}/status",
                 (
                     P_ID_PATH,
-                    _p("status", "str", True, "Target ticket status (IN_PROGRESS, RESOLVED, CLOSED).", "RESOLVED", "body"),
+                    _p("status", "str", True, "OPEN, IN_PROGRESS, RESOLVED or CLOSED.", "RESOLVED", "body"),
                 ),
                 "Update the status of an existing support ticket.",
                 "write",
@@ -1760,8 +1934,8 @@ APPS: list[AppSpec] = [
                     _p("points", "int", True, "Positive loyalty points to redeem.", 100, "body"),
                     _p("orderId", "str", False, "Order UUID receiving the redemption discount.", "00000000-0000-0000-0000-000000000001", "body"),
                 ),
-                "Redeem customer loyalty points toward an order.",
-                "write",
+                "Spend loyalty points of a customer on an order.",
+                "danger",
                 True,
             ),
         ),
@@ -1778,7 +1952,7 @@ APPS: list[AppSpec] = [
                 (
                     _p("cartId", "str", True, "Abandoned shopping cart identifier.", "cart-1001", "body"),
                     _p("customerId", "str", False, "Optional customer UUID for marketing consent check.", "00000000-0000-0000-0000-000000000001", "body"),
-                    _p("channel", "str", False, "Recovery channel (WHATSAPP, SMS, EMAIL).", "WHATSAPP", "body"),
+                    _p("channel", "str", False, "WHATSAPP or SMS.", "WHATSAPP", "body"),
                 ),
                 "Trigger abandoned-cart recovery outreach after verifying DPDP marketing consent.",
                 "write",
@@ -1795,7 +1969,12 @@ APPS: list[AppSpec] = [
                 "record_consent",
                 "POST",
                 "/api/v1/dpdp/consent",
-                (_p("payload", "dict", True, "Consent JSON with purpose (ORDER_FULFILMENT, MARKETING_SMS, MARKETING_WHATSAPP, ANALYTICS).", {"purpose": "MARKETING_WHATSAPP"}, "raw_body"),),
+                (
+                    _p("purpose", "str", True, "ORDER_FULFILMENT, MARKETING_SMS, MARKETING_WHATSAPP or ANALYTICS.", "MARKETING_WHATSAPP", "body"),
+                    _p("principalId", "str", False, "Customer UUID (CRM_ADMIN); default is the caller.", None, "body"),
+                    _p("noticeVersion", "str", False, "Version of the privacy notice shown.", "v1.0", "body"),
+                    _p("channel", "str", False, "Where consent was given.", "WEB", "body"),
+                ),
                 "Record granted data-principal DPDP consent for a processing purpose.",
                 "write",
                 False,
@@ -1817,7 +1996,7 @@ APPS: list[AppSpec] = [
                     _p("purpose", "str", True, "Purpose code to withdraw.", "MARKETING_WHATSAPP", "path"),
                     _p("principalId", "str", False, "Optional customer UUID (CRM_ADMIN).", None, "query"),
                 ),
-                "Withdraw DPDP consent for a processing purpose (dangerous; requires approval).",
+                "Withdraw DPDP consent for a processing purpose (requires approval).",
                 "danger",
                 True,
             ),
@@ -1851,7 +2030,7 @@ APPS: list[AppSpec] = [
                     _p("customerId", "str", True, "Customer identifier or UUID to anonymize.", "00000000-0000-0000-0000-000000000001", "path"),
                     _p("reason", "str", True, "Mandatory legal/audit reason for erasure.", "DPDP erasure request #42", "query"),
                 ),
-                "Permanently withdraw consents and anonymize customer PII (dangerous; requires approval).",
+                "Permanently withdraw consents and anonymize customer PII (requires approval).",
                 "danger",
                 False,
             ),
@@ -1923,7 +2102,7 @@ APPS: list[AppSpec] = [
                 "POST",
                 "/api/v1/dlq/{id}/replay",
                 (P_ID_PATH,),
-                "Replay a dead-letter Kafka record from the super-admin console (dangerous; requires approval).",
+                "Replay a dead-letter Kafka record from the super-admin console (requires approval).",
                 "danger",
                 True,
             ),
@@ -1996,8 +2175,10 @@ APPS: list[AppSpec] = [
                     _p("paymentMode", "str", True, "Payment mode (UPI, CARD, NETBANKING, COD).", "UPI", "body"),
                     _p("lines", "list_dict", False, "Optional explicit line items [{sku, qty}].", None, "body"),
                     _p("checkoutId", "str", False, "Optional checkout intent ID.", None, "body"),
+                    _p("addressLine", "str", False, "Delivery address, at most 512 characters.", "12 MG Road, Bengaluru", "body"),
+                    _p("buyerGstin", "str", False, "Buyer GSTIN for a B2B tax invoice.", None, "body"),
                 ),
-                "Place an order via OMS Admin Portal (dangerous; requires approval).",
+                "Place an order via OMS Admin Portal (requires approval).",
                 "danger",
                 True,
             ),
@@ -2005,7 +2186,13 @@ APPS: list[AppSpec] = [
                 "create_wave",
                 "POST",
                 "/api/v1/wms/waves",
-                (_p("payload", "dict", True, "Wave creation JSON payload.", {"orderId": "00000000-0000-0000-0000-000000000001"}, "raw_body"),),
+                (
+                    _p("orderId", "str", True, "Order UUID the wave ships.", "00000000-0000-0000-0000-000000000001", "body"),
+                    _p("lines", "list_dict", True, "Pick lines as {sku, bin, qty}.", [{"sku": "SKU-PHONE-001", "bin": "A-01", "qty": 1}], "body"),
+                    _p("warehouse", "str", False, "Warehouse code.", "NDC-HR", "body"),
+                    _p("originPincode", "str", False, "Warehouse pincode.", "122001", "body"),
+                    _p("destinationPincode", "str", False, "Delivery pincode.", "560001", "body"),
+                ),
                 "Create a warehouse pick wave from the OMS console.",
                 "write",
                 False,
@@ -2016,10 +2203,10 @@ APPS: list[AppSpec] = [
                 "/api/v1/ndr/{awb}/action",
                 (
                     _p("awb", "str", True, "Shipment Air Waybill.", "LAB-123456", "path"),
-                    _p("action", "str", True, "NDR action enum (REATTEMPT, RESCHEDULE, ADDRESS_UPDATED, RTO).", "REATTEMPT", "query"),
+                    _p("action", "str", True, "REATTEMPT, CHANGE_ADDRESS, CHANGE_PHONE or RTO (RTO needs OMS_ADMIN and a reason).", "REATTEMPT", "query"),
                     _p("reason", "str", False, "Reason note (required for RTO).", None, "query"),
                 ),
-                "Execute an NDR action on a stuck shipment (dangerous; requires approval).",
+                "Execute an NDR action on a stuck shipment (requires approval).",
                 "danger",
                 False,
             ),
@@ -2050,7 +2237,9 @@ APPS: list[AppSpec] = [
                 "compute_tcs_194o",
                 "POST",
                 "/api/v1/tcs/194o",
-                (_p("payload", "dict", True, "JSON body with grossAmount decimal string.", {"grossAmount": "10000.00"}, "raw_body"),),
+                (
+                    _p("gmv", "money", True, "Gross sales value of the seller in INR.", "10000.00", "body"),
+                ),
                 "Compute Section 194-O tax withholding from Billing Admin Portal.",
                 "read",
                 True,
@@ -2059,8 +2248,14 @@ APPS: list[AppSpec] = [
                 "post_journal",
                 "POST",
                 "/api/v1/ledger/journals",
-                (_p("payload", "dict", True, "Balanced double-entry journal JSON.", {"refType": "INVOICE", "refId": "INV-1", "entries": []}, "raw_body"),),
-                "Post an accounting journal entry from Billing Admin Portal (dangerous; requires approval).",
+                (
+                    _p("entries", "list_dict", True, "Lines as {account, dc, amount}; dc is D or C, and debits must equal credits.", [{"account": "BANK", "dc": "D", "amount": "100.00"}, {"account": "GATEWAY_CLEARING", "dc": "C", "amount": "100.00"}], "body"),
+                    _p("refType", "str", False, "Kind of source document.", "MANUAL", "body"),
+                    _p("refId", "str", False, "Source document id.", "ADJ-1", "body"),
+                    _p("narration", "str", False, "Why the entry is made.", "Gateway settlement", "body"),
+                    _p("journalDate", "str", False, "Date as YYYY-MM-DD; default today.", "2026-04-30", "body"),
+                ),
+                "Post an accounting journal entry from Billing Admin Portal (requires approval).",
                 "danger",
                 True,
             ),
@@ -2084,7 +2279,13 @@ APPS: list[AppSpec] = [
                 "create_ticket",
                 "POST",
                 "/api/v1/tickets",
-                (_p("payload", "dict", True, "Support ticket JSON payload.", {"subject": "Delivery query"}, "raw_body"),),
+                (
+                    _p("subject", "str", True, "Short summary.", "Order delayed", "body"),
+                    _p("description", "str", False, "What happened.", "Expected on Monday", "body"),
+                    _p("orderId", "str", False, "Order UUID; its value helps to set the priority.", "00000000-0000-0000-0000-000000000001", "body"),
+                    _p("customerId", "str", False, "Staff only: the customer the ticket is for.", None, "body"),
+                    _p("priority", "str", False, "Suggested priority; the suite decides.", "P2", "body"),
+                ),
                 "Open a customer support ticket from CRM Admin Portal.",
                 "write",
                 False,
@@ -2102,7 +2303,12 @@ APPS: list[AppSpec] = [
                 "record_consent",
                 "POST",
                 "/api/v1/dpdp/consent",
-                (_p("payload", "dict", True, "DPDP consent JSON payload.", {"purpose": "MARKETING_WHATSAPP"}, "raw_body"),),
+                (
+                    _p("purpose", "str", True, "ORDER_FULFILMENT, MARKETING_SMS, MARKETING_WHATSAPP or ANALYTICS.", "MARKETING_WHATSAPP", "body"),
+                    _p("principalId", "str", False, "Customer UUID (CRM_ADMIN); default is the caller.", None, "body"),
+                    _p("noticeVersion", "str", False, "Version of the privacy notice shown.", "v1.0", "body"),
+                    _p("channel", "str", False, "Where consent was given.", "WEB", "body"),
+                ),
                 "Record DPDP data-principal consent from CRM Admin Portal.",
                 "write",
                 False,
@@ -2154,9 +2360,10 @@ def _render_tool_fn(tool: ToolSpec, fn_name: str | None = None, indent_prefix: s
         sig_parts.append(
             "idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None"
         )
-    if tool.kind == "danger":
+    if tool.kind != "read":
         sig_parts.append(
-            "confirm: Annotated[bool, Field(description='Must be true after explicit user approval to execute.')] = False"
+            "confirm: Annotated[bool, Field(description='Leave false to get a preview. Set true only after the user "
+            "approved that preview.')] = False"
         )
 
     lines: list[str] = []
@@ -2199,7 +2406,10 @@ def _render_tool_fn(tool: ToolSpec, fn_name: str | None = None, indent_prefix: s
     # Build query/body dicts
     query_params = [p for p in ordered_params if p.location == "query" or (p.location == "auto" and tool.method == "GET" and p.name not in path_vars)]
     raw_params = [p for p in ordered_params if p.location == "raw_body"]
-    body_params = [p for p in ordered_params if p.name not in path_vars and p not in query_params and p not in raw_params]
+    local_params = [p for p in ordered_params if p.location == "local"]
+    body_params = [
+        p for p in ordered_params if p.name not in path_vars and p not in query_params + raw_params + local_params
+    ]
 
     call_args = [
         "client",
@@ -2221,8 +2431,10 @@ def _render_tool_fn(tool: ToolSpec, fn_name: str | None = None, indent_prefix: s
 
     if tool.method.upper() != "GET":
         call_args.append("idempotency_key=idempotency_key")
-    if tool.kind == "danger":
+    if tool.kind != "read":
         call_args.append("confirm=confirm")
+    if tool.extra_call:
+        call_args.append(tool.extra_call)
 
     call_str = ", ".join(call_args)
     lines.append(f"{pad}    return await invoke_tool({call_str})")
@@ -2253,7 +2465,7 @@ from __future__ import annotations
 from ecs_mcp_core import {", ".join(sorted(core_imports))}
 
 client = EcsClient()
-mcp = create_mcp_server({app.title!r}, client)
+mcp = create_mcp_server({app.title!r}, client, {app.summary!r})
 
 
 {tools_code}
@@ -2299,7 +2511,12 @@ def _parse_selected(apps_filter: str | None) -> set[str] | None:
 
 def build_server(apps_filter: str | None = None, http_client: EcsClient | None = None):
     client = http_client or EcsClient()
-    mcp = create_mcp_server("enterprise-commerce", client)
+    mcp = create_mcp_server(
+        "enterprise-commerce",
+        client,
+        "Every tool of the Enterprise Commerce Suite, named <app>__<tool>. A normal purchase is: search_products, "
+        "calculate_price, add_cart_item, create_checkout_intent, place_order, then create_bharat_qr",
+    )
     selected = _parse_selected(apps_filter)
 
 {body}
@@ -2316,6 +2533,45 @@ if __name__ == "__main__":
 '''
 
 
+TABLE_START = "<!-- tools:start (written by tools/generate_mcps.py) -->"
+TABLE_END = "<!-- tools:end -->"
+
+
+def render_manifest(apps: list[AppSpec]) -> str:
+    """Machine-readable tool list for other repositories, such as the agents' scenario checks."""
+    data = {
+        app.title: {
+            tool.name: {
+                "kind": tool.kind,
+                "labOnly": tool.lab_only,
+                "method": tool.method,
+                "path": tool.path,
+                "params": {p.name: {"type": p.type, "required": p.required} for p in tool.params},
+            }
+            for tool in app.tools
+        }
+        for app in apps
+    }
+    return json.dumps(data, indent=2) + "\n"
+
+
+def render_tool_table(apps: list[AppSpec]) -> str:
+    rows = ["| App (`ecs-mcp-<app>`) | Read | Write (preview, then confirm) | Danger (preview, then confirm) |", "|---|---|---|---|"]
+    for app in apps:
+        cells = []
+        for kind in ("read", "write", "danger"):
+            names = [f"`{t.name}`" + (" (lab)" if t.lab_only else "") for t in app.tools if t.kind == kind]
+            cells.append(", ".join(names) or "–")
+        rows.append(f"| `{app.title}` | " + " | ".join(cells) + " |")
+    total = sum(len(a.tools) for a in apps)
+    return f"{len(apps)} servers, {total} tools.\n\n" + "\n".join(rows)
+
+
+def replace_tool_table(readme: str, apps: list[AppSpec]) -> str:
+    start, end = readme.index(TABLE_START), readme.index(TABLE_END)
+    return readme[:start] + TABLE_START + "\n" + render_tool_table(apps) + "\n" + readme[end:]
+
+
 def main() -> None:
     SRC.mkdir(parents=True, exist_ok=True)
     (SRC / "__init__.py").write_text("", encoding="utf-8")
@@ -2329,6 +2585,10 @@ def main() -> None:
 
     (SRC / "all_in_one.py").write_text(render_all_in_one(APPS), encoding="utf-8")
     scripts.append(("ecs-mcp-all", "ecs_mcps.all_in_one:main"))
+
+    (ROOT / "mcp-tools.json").write_text(render_manifest(APPS), encoding="utf-8")
+    readme = ROOT / "README.md"
+    readme.write_text(replace_tool_table(readme.read_text(encoding="utf-8"), APPS), encoding="utf-8")
 
     toml_scripts = "\n".join(f'{s} = "{t}"' for s, t in scripts)
     (ROOT / "scripts.generated.toml").write_text(toml_scripts + "\n", encoding="utf-8")

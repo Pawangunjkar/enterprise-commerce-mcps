@@ -7,20 +7,20 @@ from typing import Any
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('api-gateway', client)
+mcp = create_mcp_server('api-gateway', client, 'Platform API Gateway health and info endpoints')
 
 
-@mcp.tool(name='health', description='Check API Gateway liveness and readiness status.', annotations=tool_annotations('read', True))
+@mcp.tool(name='health', description='Check whether the API gateway, Redis and Keycloak are up.', annotations=tool_annotations('read', True))
 async def health() -> Any:
-    """Check API Gateway liveness and readiness status."""
-    route = '/actuator/health'
+    """Check whether the API gateway, Redis and Keycloak are up."""
+    route = '/healthz'
     return await invoke_tool(client, tool_name='health', kind='read', method='GET', route=route)
 
 
-@mcp.tool(name='info', description='Fetch API Gateway build and runtime metadata.', annotations=tool_annotations('read', True))
+@mcp.tool(name='info', description='Deprecated alias of health; build metadata is no longer public.', annotations=tool_annotations('read', True))
 async def info() -> Any:
-    """Fetch API Gateway build and runtime metadata."""
-    route = '/actuator/info'
+    """Deprecated alias of health; build metadata is no longer public."""
+    route = '/healthz'
     return await invoke_tool(client, tool_name='info', kind='read', method='GET', route=route)
 
 

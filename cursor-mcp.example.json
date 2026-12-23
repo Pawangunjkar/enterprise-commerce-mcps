@@ -7,7 +7,7 @@
         "ECS_GATEWAY_URL": "http://localhost:8080",
         "ECS_MCP_READ_ONLY": "1",
         "ECS_MCP_APPS": "product-service,order-orchestrator,payment-gateway-service,gst-tax-engine,customer-360-service",
-        "_comment": "Starts in read-only mode. Set ECS_MCP_READ_ONLY=0 (and pass confirm=true for danger tools) to enable writes."
+        "_comment": "Starts in read-only mode. Set ECS_MCP_READ_ONLY=0 to allow changes; every change still returns a preview first and needs confirm=true."
       }
     },
     "product-service": {

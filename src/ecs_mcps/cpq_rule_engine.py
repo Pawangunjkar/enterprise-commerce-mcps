@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('cpq-rule-engine', client)
+mcp = create_mcp_server('cpq-rule-engine', client, 'Configure-price-quote compatibility rules and evaluation')
 
 
 @mcp.tool(name='evaluate_cpq', description='Evaluate CPQ compatibility rules for a parent SKU and selected options.', annotations=tool_annotations('read', True))
@@ -20,10 +20,10 @@ async def evaluate_cpq(parentSku: Annotated[str, Field(description='Parent confi
 
 
 @mcp.tool(name='upsert_cpq_rules', description='Store ALLOW or EXCLUDE compatibility rules for a parent SKU.', annotations=tool_annotations('write', False))
-async def upsert_cpq_rules(parentSku: Annotated[str, Field(description='Parent configurable SKU.', examples=['SKU-LAPTOP-1'])], rules: Annotated[list[dict[str, Any]], Field(description='Compatibility rule entries (ALLOW/EXCLUDE).', examples=[[{'childSku': 'RAM-32G', 'ruleType': 'ALLOW'}]])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+async def upsert_cpq_rules(parentSku: Annotated[str, Field(description='Parent configurable SKU.', examples=['SKU-LAPTOP-1'])], rules: Annotated[list[dict[str, Any]], Field(description='Compatibility rule entries (ALLOW/EXCLUDE).', examples=[[{'childSku': 'RAM-32G', 'ruleType': 'ALLOW'}]])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Leave false to get a preview. Set true only after the user approved that preview.')] = False) -> Any:
     """Store ALLOW or EXCLUDE compatibility rules for a parent SKU."""
     route = '/api/v1/catalog/cpq/rules'
-    return await invoke_tool(client, tool_name='upsert_cpq_rules', kind='write', method='POST', route=route, json={'parentSku': parentSku, 'rules': rules}, idempotency_key=idempotency_key)
+    return await invoke_tool(client, tool_name='upsert_cpq_rules', kind='write', method='POST', route=route, json={'parentSku': parentSku, 'rules': rules}, idempotency_key=idempotency_key, confirm=confirm)
 
 
 @mcp.tool(name='get_cpq_rules', description='List configured CPQ compatibility rules for a parent SKU.', annotations=tool_annotations('read', True))

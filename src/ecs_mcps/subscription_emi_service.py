@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations, validate_money
 
 client = EcsClient()
-mcp = create_mcp_server('subscription-emi-service', client)
+mcp = create_mcp_server('subscription-emi-service', client, 'Reducing-balance and no-cost EMI affordability quotes')
 
 
 @mcp.tool(name='emi_quote', description='Calculate monthly EMI, interest, and total payable for a tenure.', annotations=tool_annotations('read', True))

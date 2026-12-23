@@ -9,16 +9,16 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations, validate_money
 
 client = EcsClient()
-mcp = create_mcp_server('cod-remittance-reconcile-service', client)
+mcp = create_mcp_server('cod-remittance-reconcile-service', client, 'Cash-on-Delivery carrier remittance matching')
 
 
-@mcp.tool(name='match_cod', description='Reconcile courier-collected COD cash against bank settlement.', annotations=tool_annotations('read', True))
-async def match_cod(awb: Annotated[str, Field(description='Courier Air Waybill number.', examples=['LAB-123456'])], carrierAmount: Annotated[str, Field(description='COD amount reported collected by courier in INR.', examples=['2499.00'])], bankAmount: Annotated[str, Field(description='Bank settlement amount in INR.', examples=['2499.00'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
-    """Reconcile courier-collected COD cash against bank settlement."""
+@mcp.tool(name='match_cod', description='Compare the cash a courier collected with the bank credit, and store the result.', annotations=tool_annotations('write', False))
+async def match_cod(awb: Annotated[str, Field(description='Courier Air Waybill number.', examples=['LAB-123456'])], carrierAmount: Annotated[str, Field(description='COD amount reported collected by courier in INR.', examples=['2499.00'])], bankAmount: Annotated[str, Field(description='Bank settlement amount in INR.', examples=['2499.00'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Leave false to get a preview. Set true only after the user approved that preview.')] = False) -> Any:
+    """Compare the cash a courier collected with the bank credit, and store the result."""
     validate_money(carrierAmount, 'carrierAmount')
     validate_money(bankAmount, 'bankAmount')
     route = '/api/v1/cod/match'
-    return await invoke_tool(client, tool_name='match_cod', kind='read', method='POST', route=route, json={'awb': awb, 'carrierAmount': carrierAmount, 'bankAmount': bankAmount}, idempotency_key=idempotency_key)
+    return await invoke_tool(client, tool_name='match_cod', kind='write', method='POST', route=route, json={'awb': awb, 'carrierAmount': carrierAmount, 'bankAmount': bankAmount}, idempotency_key=idempotency_key, confirm=confirm)
 
 
 @mcp.tool(name='list_unmatched_cod', description='List COD reconciliations with mismatched carrier vs bank settlement amounts.', annotations=tool_annotations('read', True))

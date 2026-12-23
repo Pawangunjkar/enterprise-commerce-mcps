@@ -9,14 +9,14 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('general-ledger-service', client)
+mcp = create_mcp_server('general-ledger-service', client, 'Double-entry journals and trial balance')
 
 
-@mcp.tool(name='post_journal', description='Post a balanced double-entry accounting journal (dangerous; requires approval).', annotations=tool_annotations('danger', True))
-async def post_journal(payload: Annotated[dict[str, Any], Field(description='Balanced double-entry journal JSON (refType, refId, entries).', examples=[{'refType': 'INVOICE', 'refId': 'INV-1', 'entries': []}])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Must be true after explicit user approval to execute.')] = False) -> Any:
-    """Post a balanced double-entry accounting journal (dangerous; requires approval)."""
+@mcp.tool(name='post_journal', description='Post a balanced double-entry accounting journal (requires approval).', annotations=tool_annotations('danger', True))
+async def post_journal(entries: Annotated[list[dict[str, Any]], Field(description='Lines as {account, dc, amount}; dc is D or C, and debits must equal credits.', examples=[[{'account': 'BANK', 'dc': 'D', 'amount': '100.00'}, {'account': 'GATEWAY_CLEARING', 'dc': 'C', 'amount': '100.00'}]])], refType: Annotated[str | None, Field(description='Kind of source document.', examples=['MANUAL'])] = None, refId: Annotated[str | None, Field(description='Source document id.', examples=['ADJ-1'])] = None, narration: Annotated[str | None, Field(description='Why the entry is made.', examples=['Gateway settlement'])] = None, journalDate: Annotated[str | None, Field(description='Date as YYYY-MM-DD; default today.', examples=['2026-04-30'])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Leave false to get a preview. Set true only after the user approved that preview.')] = False) -> Any:
+    """Post a balanced double-entry accounting journal (requires approval)."""
     route = '/api/v1/ledger/journals'
-    return await invoke_tool(client, tool_name='post_journal', kind='danger', method='POST', route=route, json=payload, idempotency_key=idempotency_key, confirm=confirm)
+    return await invoke_tool(client, tool_name='post_journal', kind='danger', method='POST', route=route, json={'entries': entries, 'refType': refType, 'refId': refId, 'narration': narration, 'journalDate': journalDate}, idempotency_key=idempotency_key, confirm=confirm)
 
 
 @mcp.tool(name='list_journals', description='List posted accounting journals with optional date and reference filters.', annotations=tool_annotations('read', True))

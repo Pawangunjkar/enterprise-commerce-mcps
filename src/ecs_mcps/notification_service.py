@@ -9,12 +9,12 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('notification-service', client)
+mcp = create_mcp_server('notification-service', client, 'WhatsApp, SMS, and email customer notifications')
 
 
-@mcp.tool(name='send_notification', description='Send an SMS, WhatsApp, or email notification to a recipient (dangerous; requires approval).', annotations=tool_annotations('danger', False))
-async def send_notification(channel: Annotated[str, Field(description='Delivery channel: SMS, WHATSAPP, or EMAIL.', examples=['SMS'])], to: Annotated[str, Field(description='Recipient mobile number or email address.', examples=['9000000001'])], template: Annotated[str, Field(description='Registered template code (e.g. ORDER_PLACED).', examples=['ORDER_PLACED'])], params: Annotated[dict[str, Any] | None, Field(description='Template placeholder substitutions.', examples=[{'orderNumber': 'ECS-1001'}])] = None, customerId: Annotated[str | None, Field(description='Customer UUID used to check DPDP marketing consent.', examples=['00000000-0000-0000-0000-000000000010'])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Must be true after explicit user approval to execute.')] = False) -> Any:
-    """Send an SMS, WhatsApp, or email notification to a recipient (dangerous; requires approval)."""
+@mcp.tool(name='send_notification', description='Send an SMS, WhatsApp, or email notification to a recipient (requires approval).', annotations=tool_annotations('danger', False))
+async def send_notification(channel: Annotated[str, Field(description='Delivery channel: SMS, WHATSAPP, or EMAIL.', examples=['SMS'])], to: Annotated[str, Field(description='Recipient mobile number or email address.', examples=['9000000001'])], template: Annotated[str, Field(description='Registered template code (e.g. ORDER_PLACED).', examples=['ORDER_PLACED'])], params: Annotated[dict[str, Any] | None, Field(description='Template placeholder substitutions.', examples=[{'orderNumber': 'ECS-1001'}])] = None, customerId: Annotated[str | None, Field(description='Customer UUID used to check DPDP marketing consent.', examples=['00000000-0000-0000-0000-000000000010'])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Leave false to get a preview. Set true only after the user approved that preview.')] = False) -> Any:
+    """Send an SMS, WhatsApp, or email notification to a recipient (requires approval)."""
     route = '/api/v1/notifications'
     return await invoke_tool(client, tool_name='send_notification', kind='danger', method='POST', route=route, json={'channel': channel, 'to': to, 'template': template, 'params': params, 'customerId': customerId}, idempotency_key=idempotency_key, confirm=confirm)
 

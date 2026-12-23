@@ -194,6 +194,8 @@ class EcsClient:
         json: Any | None = None,
         idempotency_key: str | None = None,
         tool_name: str = "ecs",
+        content: str | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> Any:
         upper_method = method.upper()
         cleaned_params = _clean(params)
@@ -210,11 +212,18 @@ class EcsClient:
             headers["Idempotency-Key"] = (
                 idempotency_key.strip()
                 if idempotency_key and idempotency_key.strip()
-                else _derive_idempotency_key(tool_name, route, cleaned_params, json)
+                else _derive_idempotency_key(tool_name, route, cleaned_params, json if content is None else content)
             )
 
+        payload: dict[str, Any] = {"json": json}
+        if content is not None:
+            # Signed bodies must arrive byte for byte.
+            payload = {"content": content.encode("utf-8")}
+            headers["Content-Type"] = "application/json"
+        headers.update(extra_headers or {})
+
         client = await self._get_client()
-        response = await client.request(upper_method, url, params=cleaned_params, json=json, headers=headers)
+        response = await client.request(upper_method, url, params=cleaned_params, headers=headers, **payload)
         if response.status_code >= 400:
             raise _parse_error(response)
         if not response.content:
@@ -222,7 +231,9 @@ class EcsClient:
         ctype = response.headers.get("content-type", "")
         if "json" in ctype:
             return redact(response.json())
-        return redact({"ok": True, "status": response.status_code, "body": response.text[:2000]})
+        if ctype.startswith("text/"):
+            return redact({"ok": True, "status": response.status_code, "body": response.text[:2000]})
+        return {"ok": True, "status": response.status_code, "contentType": ctype, "bytes": len(response.content)}
 
     async def get(self, route: str, **params: Any) -> Any:
         return await self.request("GET", route, params=params)

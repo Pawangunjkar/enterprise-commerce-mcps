@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations, validate_money
 
 client = EcsClient()
-mcp = create_mcp_server('gst-tax-engine', client)
+mcp = create_mcp_server('gst-tax-engine', client, 'Indian GST CGST/SGST vs IGST calculation and e-way bill checks')
 
 
 @mcp.tool(name='compute_gst', description='Compute CGST/SGST or IGST tax split from taxable or inclusive INR amount.', annotations=tool_annotations('read', True))

@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('master-admin-portal', client)
+mcp = create_mcp_server('master-admin-portal', client, 'Super-admin DLQ and audit portal via gateway')
 
 
 @mcp.tool(name='list_dlq', description='List Kafka dead-letter queue entries from the super-admin console.', annotations=tool_annotations('read', True))
@@ -19,9 +19,9 @@ async def list_dlq(status: Annotated[str | None, Field(description='Filter DLQ s
     return await invoke_tool(client, tool_name='list_dlq', kind='read', method='GET', route=route, params={'status': status, 'page': page, 'size': size})
 
 
-@mcp.tool(name='replay_dlq', description='Replay a dead-letter Kafka record from the super-admin console (dangerous; requires approval).', annotations=tool_annotations('danger', True))
-async def replay_dlq(id: Annotated[str, Field(description='Resource UUID identifier.', examples=['00000000-0000-0000-0000-000000000001'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Must be true after explicit user approval to execute.')] = False) -> Any:
-    """Replay a dead-letter Kafka record from the super-admin console (dangerous; requires approval)."""
+@mcp.tool(name='replay_dlq', description='Replay a dead-letter Kafka record from the super-admin console (requires approval).', annotations=tool_annotations('danger', True))
+async def replay_dlq(id: Annotated[str, Field(description='Resource UUID identifier.', examples=['00000000-0000-0000-0000-000000000001'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Leave false to get a preview. Set true only after the user approved that preview.')] = False) -> Any:
+    """Replay a dead-letter Kafka record from the super-admin console (requires approval)."""
     route = client.path('/api/v1/dlq/{id}/replay', id=id)
     return await invoke_tool(client, tool_name='replay_dlq', kind='danger', method='POST', route=route, idempotency_key=idempotency_key, confirm=confirm)
 

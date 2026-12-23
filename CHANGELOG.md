@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.1.0
+
+### Highlights
+- **Preview before every change.** All `write` tools now have the `confirm` argument that only `danger` tools had. Without it they make no HTTP request and return the method, path and masked body.
+- **Arguments match the suite.** The drift check now compares where each argument goes (path, query or body), its type and whether it is required. It found and this version fixes wrong locations in `ship_wave` and `collect_pickup`, and raw `payload` arguments that hid missing fields.
+- **`mcp-tools.json`.** The generator writes a list of all servers, tools, kinds and arguments for other programs. The agents repository tests itself against it.
+- **ONDC tools sign their requests** with Ed25519 and BLAKE2b-512 (`ECS_ONDC_KEY_ID`, `ECS_ONDC_PRIVATE_KEY`). Without a key they refuse to run. They were always rejected before.
+- **Server instructions** tell the client how previews, money values, masking and 401/403 answers work.
+
+### New tools
+- `list_payments`, `list_invoices`, `get_order_saga`, `get_order_shipment`, `list_waves_for_order`.
+
+### Changed
+- Real arguments instead of `payload`: `compute_tcs_194o`, `compute_tds_194o`, `compute_gst_tcs_section52`, `create_ticket`, `record_consent`, `create_wave`, `post_journal`, `unlock_stock`, `commit_stock`.
+- `qty` is required in `add_cart_item`, `update_cart_item`, `lock_stock` and `b2b_quote`; `moq` in `upsert_b2b_tiers`. A forgotten quantity is an error now, not a guess.
+- `create_return_rma` no longer takes `deliveredAt` and `customerId`, and `refundAmountInr` is optional: the suite reads them from the order and the shipment.
+- `ingest_webhook` takes the provider's `rawBody` and `signature` and sends them unchanged.
+- New optional arguments: `place_order` (`addressLine`, `buyerGstin`), `lock_stock` (`holdMinutes`), `ship_wave` (`carrier`, pincodes), `list_offers` (`sku`, `offerCode`, `asOf`, paging), `create_offer` (`productId`), `upsert_b2b_tiers` (`accountTier`, validity), `authorize_payment` and `issue_invoice` (`customerId`).
+- Now `danger`: `authorize_payment`, `issue_invoice`, `commit_stock`, `get_paylink`, `get_tax_ids`, `redeem_loyalty`, `ingest_webhook`. `get_paylink` and `get_tax_ids` are GET requests, but the first uses up the link and the second reveals personal data and writes an audit record.
+- Now `write`: `match_cod` and `explode_variants`, because the suite stores their results.
+- Health tools call the gateway's `/healthz`.
+- The README has the same layout as the owner's other MCP servers, with a generated tool table.
+
 ## 2.0.0
 
 ### Highlights

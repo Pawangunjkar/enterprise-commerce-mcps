@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations, validate_money
 
 client = EcsClient()
-mcp = create_mcp_server('component-bundle-service', client)
+mcp = create_mcp_server('component-bundle-service', client, 'Bill-of-materials bundle definitions and pricing')
 
 
 @mcp.tool(name='price_bundle', description='Calculate combined component pricing and bundle discount without side effects.', annotations=tool_annotations('read', True))
@@ -21,11 +21,11 @@ async def price_bundle(bundleSku: Annotated[str | None, Field(description='Store
 
 
 @mcp.tool(name='upsert_bundle', description='Create or replace a BOM bundle definition and discount percentage.', annotations=tool_annotations('write', False))
-async def upsert_bundle(bundleSku: Annotated[str, Field(description='Bundle SKU identifier.', examples=['BND-WFH-01'])], components: Annotated[list[dict[str, Any]], Field(description='Component items with sku and qty.', examples=[[{'sku': 'SKU-MON-1', 'qty': 1}]])], bundleDiscountPct: Annotated[str | None, Field(description='Bundle discount percentage (0..90).', examples=['10.00'])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+async def upsert_bundle(bundleSku: Annotated[str, Field(description='Bundle SKU identifier.', examples=['BND-WFH-01'])], components: Annotated[list[dict[str, Any]], Field(description='Component items with sku and qty.', examples=[[{'sku': 'SKU-MON-1', 'qty': 1}]])], bundleDiscountPct: Annotated[str | None, Field(description='Bundle discount percentage (0..90).', examples=['10.00'])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Leave false to get a preview. Set true only after the user approved that preview.')] = False) -> Any:
     """Create or replace a BOM bundle definition and discount percentage."""
     validate_money(bundleDiscountPct, 'bundleDiscountPct')
     route = '/api/v1/catalog/bundles'
-    return await invoke_tool(client, tool_name='upsert_bundle', kind='write', method='POST', route=route, json={'bundleSku': bundleSku, 'components': components, 'bundleDiscountPct': bundleDiscountPct}, idempotency_key=idempotency_key)
+    return await invoke_tool(client, tool_name='upsert_bundle', kind='write', method='POST', route=route, json={'bundleSku': bundleSku, 'components': components, 'bundleDiscountPct': bundleDiscountPct}, idempotency_key=idempotency_key, confirm=confirm)
 
 
 @mcp.tool(name='get_bundle', description='Fetch a stored bundle definition and component breakdown.', annotations=tool_annotations('read', True))

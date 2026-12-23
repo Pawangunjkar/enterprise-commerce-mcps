@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('pincode-master-service', client)
+mcp = create_mcp_server('pincode-master-service', client, 'Indian pincode master, ODA detection, and EDD calculation')
 
 
 @mcp.tool(name='get_pincode', description='Look up city, district, state code, and COD/ODA metadata for an Indian pincode.', annotations=tool_annotations('read', True))

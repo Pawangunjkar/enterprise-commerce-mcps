@@ -33,7 +33,7 @@ jobs:
       - name: Verify deterministic code generation
         run: |
           python tools/generate_mcps.py
-          git diff --exit-code src/ecs_mcps/ scripts.generated.toml mcp-servers.txt
+          git diff --exit-code src/ecs_mcps/ scripts.generated.toml mcp-servers.txt mcp-tools.json README.md
 
       - name: Run test suite
         env:

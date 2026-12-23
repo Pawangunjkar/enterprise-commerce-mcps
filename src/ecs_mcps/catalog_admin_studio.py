@@ -9,7 +9,7 @@ from pydantic import Field
 from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
 client = EcsClient()
-mcp = create_mcp_server('catalog-admin-studio', client)
+mcp = create_mcp_server('catalog-admin-studio', client, 'Catalog studio operator tools via gateway')
 
 
 @mcp.tool(name='list_products', description='Browse catalog products in Catalog Admin Studio.', annotations=tool_annotations('read', True))
@@ -20,10 +20,10 @@ async def list_products(page: Annotated[int | None, Field(description='Zero-base
 
 
 @mcp.tool(name='ingest_imei', description='Register an electronics IMEI/serial from Catalog Admin Studio.', annotations=tool_annotations('write', False))
-async def ingest_imei(sku: Annotated[str, Field(description='Unique catalog SKU code.', examples=['SKU-PHONE-001'])], imei1: Annotated[str, Field(description='Primary 15-digit IMEI.', examples=['356938035643809'])], imei2: Annotated[str | None, Field(description='Optional dual-SIM IMEI.')] = None, serial: Annotated[str | None, Field(description='Optional device serial.')] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+async def ingest_imei(sku: Annotated[str, Field(description='Unique catalog SKU code.', examples=['SKU-PHONE-001'])], imei1: Annotated[str, Field(description='Primary 15-digit IMEI.', examples=['356938035643809'])], imei2: Annotated[str | None, Field(description='Optional dual-SIM IMEI.')] = None, serial: Annotated[str | None, Field(description='Optional device serial.')] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Leave false to get a preview. Set true only after the user approved that preview.')] = False) -> Any:
     """Register an electronics IMEI/serial from Catalog Admin Studio."""
     route = '/api/v1/imei/ingest'
-    return await invoke_tool(client, tool_name='ingest_imei', kind='write', method='POST', route=route, json={'sku': sku, 'imei1': imei1, 'imei2': imei2, 'serial': serial}, idempotency_key=idempotency_key)
+    return await invoke_tool(client, tool_name='ingest_imei', kind='write', method='POST', route=route, json={'sku': sku, 'imei1': imei1, 'imei2': imei2, 'serial': serial}, idempotency_key=idempotency_key, confirm=confirm)
 
 
 @mcp.tool(name='time_travel', description='Preview active catalog and offers at a point in time.', annotations=tool_annotations('read', True))
