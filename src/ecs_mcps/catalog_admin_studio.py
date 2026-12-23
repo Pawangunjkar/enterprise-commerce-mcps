@@ -2,38 +2,35 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Annotated, Any
 
-from ecs_mcp_core import EcsClient
+from pydantic import Field
 
-mcp = FastMCP("catalog-admin-studio")
-client = EcsClient("http://localhost:8080")
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
-@mcp.tool()
-def list_products(page: int = 0, size: int = 20) -> dict:
-    """Call GET /api/v1/products."""
-    try:
-        return client.request("GET", "/api/v1/products", params={ "page": page, "size": size })
-    except Exception as exc:
-        return {"error": str(exc)}
+client = EcsClient()
+mcp = create_mcp_server('catalog-admin-studio', client)
 
 
-@mcp.tool()
-def ingest_imei(sku: str = "", imei1: str = "", imei2: str = "", serial: str = "") -> dict:
-    """Call POST /api/v1/imei/ingest."""
-    try:
-        return client.request("POST", "/api/v1/imei/ingest", json={ "sku": sku, "imei1": imei1, "imei2": imei2, "serial": serial })
-    except Exception as exc:
-        return {"error": str(exc)}
+@mcp.tool(name='list_products', description='Browse catalog products in Catalog Admin Studio.', annotations=tool_annotations('read', True))
+async def list_products(page: Annotated[int | None, Field(description='Zero-based page index.', examples=[0])] = None, size: Annotated[int | None, Field(description='Number of records per page.', examples=[20])] = None) -> Any:
+    """Browse catalog products in Catalog Admin Studio."""
+    route = '/api/v1/products'
+    return await invoke_tool(client, tool_name='list_products', kind='read', method='GET', route=route, params={'page': page, 'size': size})
 
 
-@mcp.tool()
-def time_travel(asOf: str = "") -> dict:
-    """Call GET /api/v1/catalog/time-travel."""
-    try:
-        return client.request("GET", "/api/v1/catalog/time-travel", params={ "asOf": asOf })
-    except Exception as exc:
-        return {"error": str(exc)}
+@mcp.tool(name='ingest_imei', description='Register an electronics IMEI/serial from Catalog Admin Studio.', annotations=tool_annotations('write', False))
+async def ingest_imei(sku: Annotated[str, Field(description='Unique catalog SKU code.', examples=['SKU-PHONE-001'])], imei1: Annotated[str, Field(description='Primary 15-digit IMEI.', examples=['356938035643809'])], imei2: Annotated[str | None, Field(description='Optional dual-SIM IMEI.')] = None, serial: Annotated[str | None, Field(description='Optional device serial.')] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+    """Register an electronics IMEI/serial from Catalog Admin Studio."""
+    route = '/api/v1/imei/ingest'
+    return await invoke_tool(client, tool_name='ingest_imei', kind='write', method='POST', route=route, json={'sku': sku, 'imei1': imei1, 'imei2': imei2, 'serial': serial}, idempotency_key=idempotency_key)
+
+
+@mcp.tool(name='time_travel', description='Preview active catalog and offers at a point in time.', annotations=tool_annotations('read', True))
+async def time_travel(asOf: Annotated[str, Field(description='ISO-8601 timestamp to preview.', examples=['2026-06-15T12:00:00Z'])]) -> Any:
+    """Preview active catalog and offers at a point in time."""
+    route = '/api/v1/catalog/time-travel'
+    return await invoke_tool(client, tool_name='time_travel', kind='read', method='GET', route=route, params={'asOf': asOf})
 
 
 def main() -> None:

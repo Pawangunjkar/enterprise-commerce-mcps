@@ -2,29 +2,30 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Annotated, Any
 
-from ecs_mcp_core import EcsClient
+from pydantic import Field
 
-mcp = FastMCP("search-solr-indexer")
-client = EcsClient("http://localhost:8090")
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations, validate_money
 
-@mcp.tool()
-def search_products(q: str = "*:*", brand: str | None = None, ram: int | None = 0, color: str | None = None, minPrice: float | None = None, maxPrice: float | None = None, start: int = 0, rows: int = 20) -> dict:
-    """Call GET /api/v1/search/products."""
-    try:
-        return client.request("GET", "/api/v1/search/products", params={ "q": q, "brand": brand, "ram": ram, "color": color, "minPrice": minPrice, "maxPrice": maxPrice, "start": start, "rows": rows })
-    except Exception as exc:
-        return {"error": str(exc)}
+client = EcsClient()
+mcp = create_mcp_server('search-solr-indexer', client)
 
 
-@mcp.tool()
-def autocomplete(q: str = "*:*") -> dict:
-    """Call GET /api/v1/search/autocomplete."""
-    try:
-        return client.request("GET", "/api/v1/search/autocomplete", params={ "q": q })
-    except Exception as exc:
-        return {"error": str(exc)}
+@mcp.tool(name='search_products', description='Search indexed products with optional brand, attribute, and price filters.', annotations=tool_annotations('read', True))
+async def search_products(q: Annotated[str | None, Field(description='Search keywords or Solr query text.', examples=['wireless earbuds'])] = None, brand: Annotated[str | None, Field(description='Filter by brand name.', examples=['SoundLab'])] = None, ram: Annotated[int | None, Field(description='Filter by RAM size in GB.', examples=[8])] = None, color: Annotated[str | None, Field(description='Filter by product color.', examples=['Black'])] = None, minPrice: Annotated[str | None, Field(description='Minimum price in INR decimal string.', examples=['1000.00'])] = None, maxPrice: Annotated[str | None, Field(description='Maximum price in INR decimal string.', examples=['50000.00'])] = None, start: Annotated[int | None, Field(description='Zero-based result offset.', examples=[0])] = None, rows: Annotated[int | None, Field(description='Maximum search hits to return (1..100).', examples=[20])] = None) -> Any:
+    """Search indexed products with optional brand, attribute, and price filters."""
+    validate_money(minPrice, 'minPrice')
+    validate_money(maxPrice, 'maxPrice')
+    route = '/api/v1/search/products'
+    return await invoke_tool(client, tool_name='search_products', kind='read', method='GET', route=route, params={'q': q, 'brand': brand, 'ram': ram, 'color': color, 'minPrice': minPrice, 'maxPrice': maxPrice, 'start': start, 'rows': rows})
+
+
+@mcp.tool(name='autocomplete', description='Return Hinglish/keyword autocomplete suggestions for a search prefix.', annotations=tool_annotations('read', True))
+async def autocomplete(q: Annotated[str, Field(description='Search prefix (at least 2 characters).', examples=['mob'])]) -> Any:
+    """Return Hinglish/keyword autocomplete suggestions for a search prefix."""
+    route = '/api/v1/search/autocomplete'
+    return await invoke_tool(client, tool_name='autocomplete', kind='read', method='GET', route=route, params={'q': q})
 
 
 def main() -> None:

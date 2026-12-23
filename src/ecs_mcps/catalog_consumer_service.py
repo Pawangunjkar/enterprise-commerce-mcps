@@ -2,20 +2,19 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Any
 
-from ecs_mcp_core import EcsClient
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
-mcp = FastMCP("catalog-consumer-service")
-client = EcsClient("http://localhost:8211")
+client = EcsClient()
+mcp = create_mcp_server('catalog-consumer-service', client)
 
-@mcp.tool()
-def health() -> dict:
-    """Call GET /actuator/health."""
-    try:
-        return client.request("GET", "/actuator/health")
-    except Exception as exc:
-        return {"error": str(exc)}
+
+@mcp.tool(name='health', description='Check catalog consumer replica service health.', annotations=tool_annotations('read', True))
+async def health() -> Any:
+    """Check catalog consumer replica service health."""
+    route = '/actuator/health'
+    return await invoke_tool(client, tool_name='health', kind='read', method='GET', route=route)
 
 
 def main() -> None:

@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Annotated, Any
 
-from ecs_mcp_core import EcsClient
+from pydantic import Field
 
-mcp = FastMCP("webhook-reconciliation-service")
-client = EcsClient("http://localhost:8308")
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
-@mcp.tool()
-def ingest_webhook(provider: str = "") -> dict:
-    """Call POST /api/v1/payments/webhooks/{provider}."""
-    try:
-        return client.request("POST", f"/api/v1/payments/webhooks/{provider}")
-    except Exception as exc:
-        return {"error": str(exc)}
+client = EcsClient()
+mcp = create_mcp_server('webhook-reconciliation-service', client)
+
+
+@mcp.tool(name='ingest_webhook', description='Forward a signed provider webhook callback to reconciliation.', annotations=tool_annotations('write', True))
+async def ingest_webhook(provider: Annotated[str, Field(description='Payment provider identifier (razorpay, phonepe).', examples=['razorpay'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+    """Forward a signed provider webhook callback to reconciliation."""
+    route = client.path('/api/v1/payments/webhooks/{provider}', provider=provider)
+    return await invoke_tool(client, tool_name='ingest_webhook', kind='write', method='POST', route=route, idempotency_key=idempotency_key)
 
 
 def main() -> None:

@@ -2,47 +2,64 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Annotated, Any
 
-from ecs_mcp_core import EcsClient
+from pydantic import Field
 
-mcp = FastMCP("product-service")
-client = EcsClient("http://localhost:8101")
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations, validate_money
 
-@mcp.tool()
-def list_products(page: int = 0, size: int = 20) -> dict:
-    """Call GET /api/v1/products."""
-    try:
-        return client.request("GET", "/api/v1/products", params={ "page": page, "size": size })
-    except Exception as exc:
-        return {"error": str(exc)}
+client = EcsClient()
+mcp = create_mcp_server('product-service', client)
 
 
-@mcp.tool()
-def get_product(id: str = "") -> dict:
-    """Call GET /api/v1/products/{id}."""
-    try:
-        return client.request("GET", f"/api/v1/products/{id}")
-    except Exception as exc:
-        return {"error": str(exc)}
+@mcp.tool(name='list_products', description='List catalog products with optional SKU, status, brand, category, and effective-date filters.', annotations=tool_annotations('read', True))
+async def list_products(sku: Annotated[str | None, Field(description='Filter by exact SKU code.', examples=['SKU-PHONE-001'])] = None, status: Annotated[str | None, Field(description='Filter by lifecycle status (DRAFT, STAGED, ACTIVE, RETIRED).', examples=['ACTIVE'])] = None, brand: Annotated[str | None, Field(description='Filter by brand name.', examples=['SoundLab'])] = None, category: Annotated[str | None, Field(description='Filter by category path prefix.', examples=['electronics/audio'])] = None, asOf: Annotated[str | None, Field(description='ISO-8601 effective timestamp filter.', examples=['2026-06-01T00:00:00Z'])] = None, page: Annotated[int | None, Field(description='Zero-based page index.', examples=[0])] = None, size: Annotated[int | None, Field(description='Number of records per page.', examples=[20])] = None, sort: Annotated[str | None, Field(description='Sort field (updatedAt or name).', examples=['updatedAt'])] = None) -> Any:
+    """List catalog products with optional SKU, status, brand, category, and effective-date filters."""
+    route = '/api/v1/products'
+    return await invoke_tool(client, tool_name='list_products', kind='read', method='GET', route=route, params={'sku': sku, 'status': status, 'brand': brand, 'category': category, 'asOf': asOf, 'page': page, 'size': size, 'sort': sort})
 
 
-@mcp.tool()
-def create_product(sku: str = "", name: str = "", hsnCode: str = "", brand: str | None = "", categoryPath: str = "", listPriceInr: float = 0.0) -> dict:
-    """Call POST /api/v1/products."""
-    try:
-        return client.request("POST", "/api/v1/products", json={ "sku": sku, "name": name, "hsnCode": hsnCode, "brand": brand, "categoryPath": categoryPath, "listPriceInr": listPriceInr })
-    except Exception as exc:
-        return {"error": str(exc)}
+@mcp.tool(name='get_product', description='Fetch a single catalog product DTO by UUID.', annotations=tool_annotations('read', True))
+async def get_product(id: Annotated[str, Field(description='Resource UUID identifier.', examples=['00000000-0000-0000-0000-000000000001'])]) -> Any:
+    """Fetch a single catalog product DTO by UUID."""
+    route = client.path('/api/v1/products/{id}', id=id)
+    return await invoke_tool(client, tool_name='get_product', kind='read', method='GET', route=route)
 
 
-@mcp.tool()
-def activate_product(id: str = "") -> dict:
-    """Call PUT /api/v1/products/{id}/activate."""
-    try:
-        return client.request("PUT", f"/api/v1/products/{id}/activate")
-    except Exception as exc:
-        return {"error": str(exc)}
+@mcp.tool(name='create_product', description='Create or update a catalog product in DRAFT or STAGED state.', annotations=tool_annotations('write', False))
+async def create_product(sku: Annotated[str, Field(description='Unique catalog SKU code.', examples=['SKU-PHONE-001'])], name: Annotated[str, Field(description='Human-readable product title.', examples=['Wireless Noise-Canceling Headphones'])], hsnCode: Annotated[str | None, Field(description='4, 6, or 8 digit HSN tax code.', examples=['85183000'])] = None, brand: Annotated[str | None, Field(description='Product brand.', examples=['SoundLab'])] = None, categoryPath: Annotated[str | None, Field(description='Category path in taxonomy.', examples=['electronics/audio'])] = None, listPriceInr: Annotated[str | None, Field(description='List price in INR decimal string.', examples=['4999.00'])] = None, gstSlab: Annotated[int | None, Field(description='GST tax slab percentage (0, 5, 12, 18, 28).', examples=[18])] = None, publish: Annotated[bool | None, Field(description='Stage product for scheduled activation if true.', examples=[False])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+    """Create or update a catalog product in DRAFT or STAGED state."""
+    validate_money(listPriceInr, 'listPriceInr')
+    route = '/api/v1/products'
+    return await invoke_tool(client, tool_name='create_product', kind='write', method='POST', route=route, json={'sku': sku, 'name': name, 'hsnCode': hsnCode, 'brand': brand, 'categoryPath': categoryPath, 'listPriceInr': listPriceInr, 'gstSlab': gstSlab, 'publish': publish}, idempotency_key=idempotency_key)
+
+
+@mcp.tool(name='activate_product', description='Activate a DRAFT or STAGED product immediately (dangerous; requires approval).', annotations=tool_annotations('danger', True))
+async def activate_product(id: Annotated[str, Field(description='Resource UUID identifier.', examples=['00000000-0000-0000-0000-000000000001'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Must be true after explicit user approval to execute.')] = False) -> Any:
+    """Activate a DRAFT or STAGED product immediately (dangerous; requires approval)."""
+    route = client.path('/api/v1/products/{id}/activate', id=id)
+    return await invoke_tool(client, tool_name='activate_product', kind='danger', method='PUT', route=route, idempotency_key=idempotency_key, confirm=confirm)
+
+
+@mcp.tool(name='retire_product', description='Retire a catalog product from active selling (dangerous; requires approval).', annotations=tool_annotations('danger', True))
+async def retire_product(id: Annotated[str, Field(description='Resource UUID identifier.', examples=['00000000-0000-0000-0000-000000000001'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Must be true after explicit user approval to execute.')] = False) -> Any:
+    """Retire a catalog product from active selling (dangerous; requires approval)."""
+    route = client.path('/api/v1/products/{id}/retire', id=id)
+    return await invoke_tool(client, tool_name='retire_product', kind='danger', method='PUT', route=route, idempotency_key=idempotency_key, confirm=confirm)
+
+
+@mcp.tool(name='stage_product', description='Move a product into STAGED status awaiting activation.', annotations=tool_annotations('write', True))
+async def stage_product(id: Annotated[str, Field(description='Resource UUID identifier.', examples=['00000000-0000-0000-0000-000000000001'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+    """Move a product into STAGED status awaiting activation."""
+    route = client.path('/api/v1/products/{id}/stage', id=id)
+    return await invoke_tool(client, tool_name='stage_product', kind='write', method='PUT', route=route, idempotency_key=idempotency_key)
+
+
+@mcp.tool(name='relist_product', description='Relist a retired product back into DRAFT state.', annotations=tool_annotations('write', True))
+async def relist_product(id: Annotated[str, Field(description='Resource UUID identifier.', examples=['00000000-0000-0000-0000-000000000001'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+    """Relist a retired product back into DRAFT state."""
+    route = client.path('/api/v1/products/{id}/relist', id=id)
+    return await invoke_tool(client, tool_name='relist_product', kind='write', method='PUT', route=route, idempotency_key=idempotency_key)
 
 
 def main() -> None:

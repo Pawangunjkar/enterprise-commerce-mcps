@@ -2,20 +2,19 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Any
 
-from ecs_mcp_core import EcsClient
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
-mcp = FastMCP("dunning-service")
-client = EcsClient("http://localhost:8311")
+client = EcsClient()
+mcp = create_mcp_server('dunning-service', client)
 
-@mcp.tool()
-def dunning_schedule() -> dict:
-    """Call GET /api/v1/dunning/schedule."""
-    try:
-        return client.request("GET", "/api/v1/dunning/schedule")
-    except Exception as exc:
-        return {"error": str(exc)}
+
+@mcp.tool(name='dunning_schedule', description='Fetch configured dunning retry intervals and channels.', annotations=tool_annotations('read', True))
+async def dunning_schedule() -> Any:
+    """Fetch configured dunning retry intervals and channels."""
+    route = '/api/v1/dunning/schedule'
+    return await invoke_tool(client, tool_name='dunning_schedule', kind='read', method='GET', route=route)
 
 
 def main() -> None:

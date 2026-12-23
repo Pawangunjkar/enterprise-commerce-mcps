@@ -2,20 +2,30 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Annotated, Any
 
-from ecs_mcp_core import EcsClient
+from pydantic import Field
 
-mcp = FastMCP("cod-remittance-reconcile-service")
-client = EcsClient("http://localhost:8307")
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations, validate_money
 
-@mcp.tool()
-def match_cod(awb: str = "", carrierAmount: float = 0.0, bankAmount: float = 0.0) -> dict:
-    """Call POST /api/v1/cod/match."""
-    try:
-        return client.request("POST", "/api/v1/cod/match", json={ "awb": awb, "carrierAmount": carrierAmount, "bankAmount": bankAmount })
-    except Exception as exc:
-        return {"error": str(exc)}
+client = EcsClient()
+mcp = create_mcp_server('cod-remittance-reconcile-service', client)
+
+
+@mcp.tool(name='match_cod', description='Reconcile courier-collected COD cash against bank settlement.', annotations=tool_annotations('read', True))
+async def match_cod(awb: Annotated[str, Field(description='Courier Air Waybill number.', examples=['LAB-123456'])], carrierAmount: Annotated[str, Field(description='COD amount reported collected by courier in INR.', examples=['2499.00'])], bankAmount: Annotated[str, Field(description='Bank settlement amount in INR.', examples=['2499.00'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+    """Reconcile courier-collected COD cash against bank settlement."""
+    validate_money(carrierAmount, 'carrierAmount')
+    validate_money(bankAmount, 'bankAmount')
+    route = '/api/v1/cod/match'
+    return await invoke_tool(client, tool_name='match_cod', kind='read', method='POST', route=route, json={'awb': awb, 'carrierAmount': carrierAmount, 'bankAmount': bankAmount}, idempotency_key=idempotency_key)
+
+
+@mcp.tool(name='list_unmatched_cod', description='List COD reconciliations with mismatched carrier vs bank settlement amounts.', annotations=tool_annotations('read', True))
+async def list_unmatched_cod() -> Any:
+    """List COD reconciliations with mismatched carrier vs bank settlement amounts."""
+    route = '/api/v1/cod/unmatched'
+    return await invoke_tool(client, tool_name='list_unmatched_cod', kind='read', method='GET', route=route)
 
 
 def main() -> None:

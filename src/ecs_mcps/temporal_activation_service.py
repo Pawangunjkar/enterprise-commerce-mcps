@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Annotated, Any
 
-from ecs_mcp_core import EcsClient
+from pydantic import Field
 
-mcp = FastMCP("temporal-activation-service")
-client = EcsClient("http://localhost:8109")
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
-@mcp.tool()
-def time_travel(asOf: str = "") -> dict:
-    """Call GET /api/v1/catalog/time-travel."""
-    try:
-        return client.request("GET", "/api/v1/catalog/time-travel", params={ "asOf": asOf })
-    except Exception as exc:
-        return {"error": str(exc)}
+client = EcsClient()
+mcp = create_mcp_server('temporal-activation-service', client)
+
+
+@mcp.tool(name='time_travel', description='Preview active products, offers, and Solr filter state at a target timestamp.', annotations=tool_annotations('read', True))
+async def time_travel(asOf: Annotated[str, Field(description='ISO-8601 point-in-time timestamp.', examples=['2026-06-15T12:00:00Z'])]) -> Any:
+    """Preview active products, offers, and Solr filter state at a target timestamp."""
+    route = '/api/v1/catalog/time-travel'
+    return await invoke_tool(client, tool_name='time_travel', kind='read', method='GET', route=route, params={'asOf': asOf})
 
 
 def main() -> None:

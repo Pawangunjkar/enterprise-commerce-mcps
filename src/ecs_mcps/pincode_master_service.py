@@ -2,29 +2,28 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Annotated, Any
 
-from ecs_mcp_core import EcsClient
+from pydantic import Field
 
-mcp = FastMCP("pincode-master-service")
-client = EcsClient("http://localhost:8091")
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
-@mcp.tool()
-def get_pincode(pincode: str = "") -> dict:
-    """Call GET /api/v1/pincodes/{pincode}."""
-    try:
-        return client.request("GET", f"/api/v1/pincodes/{pincode}")
-    except Exception as exc:
-        return {"error": str(exc)}
+client = EcsClient()
+mcp = create_mcp_server('pincode-master-service', client)
 
 
-@mcp.tool()
-def serviceability(pincode: str = "", origin: str = "110001") -> dict:
-    """Call GET /api/v1/pincodes/{pincode}/serviceability."""
-    try:
-        return client.request("GET", f"/api/v1/pincodes/{pincode}/serviceability", params={ "origin": origin })
-    except Exception as exc:
-        return {"error": str(exc)}
+@mcp.tool(name='get_pincode', description='Look up city, district, state code, and COD/ODA metadata for an Indian pincode.', annotations=tool_annotations('read', True))
+async def get_pincode(pincode: Annotated[str, Field(description='6-digit Indian postal pincode.', examples=['560001'])]) -> Any:
+    """Look up city, district, state code, and COD/ODA metadata for an Indian pincode."""
+    route = client.path('/api/v1/pincodes/{pincode}', pincode=pincode)
+    return await invoke_tool(client, tool_name='get_pincode', kind='read', method='GET', route=route)
+
+
+@mcp.tool(name='serviceability', description='Check delivery serviceability, ODA flag, and estimated delivery days between origin and destination.', annotations=tool_annotations('read', True))
+async def serviceability(pincode: Annotated[str, Field(description='6-digit Indian postal pincode.', examples=['560001'])], origin: Annotated[str | None, Field(description='Origin warehouse 6-digit pincode.', examples=['110001'])] = None) -> Any:
+    """Check delivery serviceability, ODA flag, and estimated delivery days between origin and destination."""
+    route = client.path('/api/v1/pincodes/{pincode}/serviceability', pincode=pincode)
+    return await invoke_tool(client, tool_name='serviceability', kind='read', method='GET', route=route, params={'origin': origin})
 
 
 def main() -> None:

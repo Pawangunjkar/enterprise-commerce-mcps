@@ -2,20 +2,57 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Annotated, Any
 
-from ecs_mcp_core import EcsClient
+from pydantic import Field
 
-mcp = FastMCP("order-orchestrator")
-client = EcsClient("http://localhost:8203")
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
-@mcp.tool()
-def place_order(cartId: str = "", pincode: str = "", paymentMode: str = "UPI", amount: float = 0.0) -> dict:
-    """Call POST /api/v1/orders."""
-    try:
-        return client.request("POST", "/api/v1/orders", json={ "cartId": cartId, "pincode": pincode, "paymentMode": paymentMode, "amount": amount })
-    except Exception as exc:
-        return {"error": str(exc)}
+client = EcsClient()
+mcp = create_mcp_server('order-orchestrator', client)
+
+
+@mcp.tool(name='place_order', description='Place an order through the checkout saga (dangerous; server computes prices/taxes and requires approval).', annotations=tool_annotations('danger', True))
+async def place_order(cartId: Annotated[str, Field(description='Cart identifier containing line items.', examples=['cart-1001'])], pincode: Annotated[str, Field(description='6-digit Indian postal pincode.', examples=['560001'])], paymentMode: Annotated[str, Field(description='Payment mode (UPI, CARD, NETBANKING, COD).', examples=['UPI'])], lines: Annotated[list[dict[str, Any]] | None, Field(description='Optional explicit line items [{sku, qty}].', examples=[[{'sku': 'SKU-PHONE-001', 'qty': 1}]])] = None, checkoutId: Annotated[str | None, Field(description='Optional checkout intent ID.', examples=['00000000-0000-0000-0000-000000000001'])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Must be true after explicit user approval to execute.')] = False) -> Any:
+    """Place an order through the checkout saga (dangerous; server computes prices/taxes and requires approval)."""
+    route = '/api/v1/orders'
+    return await invoke_tool(client, tool_name='place_order', kind='danger', method='POST', route=route, json={'cartId': cartId, 'pincode': pincode, 'paymentMode': paymentMode, 'lines': lines, 'checkoutId': checkoutId}, idempotency_key=idempotency_key, confirm=confirm)
+
+
+@mcp.tool(name='list_orders', description='List orders for the current buyer or admin view with pagination.', annotations=tool_annotations('read', True))
+async def list_orders(customer: Annotated[str | None, Field(description="Filter scope ('me' for caller orders).", examples=['me'])] = None, page: Annotated[int | None, Field(description='Zero-based page index.', examples=[0])] = None, size: Annotated[int | None, Field(description='Number of records per page.', examples=[20])] = None) -> Any:
+    """List orders for the current buyer or admin view with pagination."""
+    route = '/api/v1/orders'
+    return await invoke_tool(client, tool_name='list_orders', kind='read', method='GET', route=route, params={'customer': customer, 'page': page, 'size': size})
+
+
+@mcp.tool(name='get_order', description='Fetch a single order view with per-line tax breakdown.', annotations=tool_annotations('read', True))
+async def get_order(id: Annotated[str, Field(description='Resource UUID identifier.', examples=['00000000-0000-0000-0000-000000000001'])]) -> Any:
+    """Fetch a single order view with per-line tax breakdown."""
+    route = client.path('/api/v1/orders/{id}', id=id)
+    return await invoke_tool(client, tool_name='get_order', kind='read', method='GET', route=route)
+
+
+@mcp.tool(name='dispatch_order', description='Dispatch a confirmed order, committing ATP stock and capturing payment (dangerous; requires approval).', annotations=tool_annotations('danger', True))
+async def dispatch_order(id: Annotated[str, Field(description='Resource UUID identifier.', examples=['00000000-0000-0000-0000-000000000001'])], idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Must be true after explicit user approval to execute.')] = False) -> Any:
+    """Dispatch a confirmed order, committing ATP stock and capturing payment (dangerous; requires approval)."""
+    route = client.path('/api/v1/orders/{id}/dispatch', id=id)
+    return await invoke_tool(client, tool_name='dispatch_order', kind='danger', method='POST', route=route, idempotency_key=idempotency_key, confirm=confirm)
+
+
+@mcp.tool(name='cancel_order', description='Cancel an un-dispatched order and compensate stock, payment, and WMS wave (dangerous; requires approval).', annotations=tool_annotations('danger', True))
+async def cancel_order(id: Annotated[str, Field(description='Resource UUID identifier.', examples=['00000000-0000-0000-0000-000000000001'])], reason: Annotated[str | None, Field(description='Optional cancellation reason.', examples=['Customer cancelled before dispatch'])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None, confirm: Annotated[bool, Field(description='Must be true after explicit user approval to execute.')] = False) -> Any:
+    """Cancel an un-dispatched order and compensate stock, payment, and WMS wave (dangerous; requires approval)."""
+    body = {'reason': reason} if reason is not None else None
+    route = client.path('/api/v1/orders/{id}/cancel', id=id)
+    return await invoke_tool(client, tool_name='cancel_order', kind='danger', method='POST', route=route, json=body, idempotency_key=idempotency_key, confirm=confirm)
+
+
+@mcp.tool(name='suggest_recommendations', description='Compute cross-sell and up-sell merchandising suggestions for cart SKUs.', annotations=tool_annotations('read', True))
+async def suggest_recommendations(skus: Annotated[list[str], Field(description='SKUs currently in cart.', examples=[['SKU-PHONE-001']])], customerId: Annotated[str | None, Field(description='Optional customer identifier.', examples=['buyer-1'])] = None, limit: Annotated[int | None, Field(description='Maximum suggestions (1..12).', examples=[5])] = None, idempotency_key: Annotated[str | None, Field(description='Optional Idempotency-Key for safe retries.')] = None) -> Any:
+    """Compute cross-sell and up-sell merchandising suggestions for cart SKUs."""
+    route = '/api/v1/recommendations'
+    return await invoke_tool(client, tool_name='suggest_recommendations', kind='read', method='POST', route=route, json={'skus': skus, 'customerId': customerId, 'limit': limit}, idempotency_key=idempotency_key)
 
 
 def main() -> None:

@@ -2,29 +2,26 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from typing import Any
 
-from ecs_mcp_core import EcsClient
+from ecs_mcp_core import EcsClient, create_mcp_server, invoke_tool, tool_annotations
 
-mcp = FastMCP("api-gateway")
-client = EcsClient("http://localhost:8080")
-
-@mcp.tool()
-def health() -> dict:
-    """Call GET /actuator/health."""
-    try:
-        return client.request("GET", "/actuator/health")
-    except Exception as exc:
-        return {"error": str(exc)}
+client = EcsClient()
+mcp = create_mcp_server('api-gateway', client)
 
 
-@mcp.tool()
-def info() -> dict:
-    """Call GET /actuator/info."""
-    try:
-        return client.request("GET", "/actuator/info")
-    except Exception as exc:
-        return {"error": str(exc)}
+@mcp.tool(name='health', description='Check API Gateway liveness and readiness status.', annotations=tool_annotations('read', True))
+async def health() -> Any:
+    """Check API Gateway liveness and readiness status."""
+    route = '/actuator/health'
+    return await invoke_tool(client, tool_name='health', kind='read', method='GET', route=route)
+
+
+@mcp.tool(name='info', description='Fetch API Gateway build and runtime metadata.', annotations=tool_annotations('read', True))
+async def info() -> Any:
+    """Fetch API Gateway build and runtime metadata."""
+    route = '/actuator/info'
+    return await invoke_tool(client, tool_name='info', kind='read', method='GET', route=route)
 
 
 def main() -> None:
