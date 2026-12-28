@@ -8,6 +8,8 @@ Python **Model Context Protocol (MCP)** servers for the [Enterprise Commerce Sui
 
 The suite itself is a demo, not a finished product: its README has a status table that says which services store real data and which parts are lab-only.
 
+**Need a server like this for your own system?** I build custom MCP servers at a fixed price: [see what I offer](https://payhip.com/pgdevtools/custom-mcp-servers).
+
 ---
 
 ## 🛡️ Safety Model (Read This First)
